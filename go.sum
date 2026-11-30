@@ -361,6 +361,8 @@ github.com/moov-io/cryptfs v0.12.1 h1:80x0IEMvjlpi7yksUqA00plTeMww6Ws1BqboK6r0LF
 github.com/moov-io/cryptfs v0.12.1/go.mod h1:AUjkKx043JrdI9p8Ytac6E/FScCuoBnL4l32yV2ODD4=
 github.com/moov-io/go-ftp v0.4.1 h1:CuD7ISBL6EYSCay6/hf/Trrx3yUU50ZskNtD3iNRRAY=
 github.com/moov-io/go-ftp v0.4.1/go.mod h1:12lL6iBQPZqWsFjA9tqH0lokQrS6/Zq7FhBZDczVRZU=
+github.com/moov-io/go-ftp v0.4.2 h1:e4T6YdPW/dLhexqNSOzv71e+5c3ftDgxqetifaNISjc=
+github.com/moov-io/go-ftp v0.4.2/go.mod h1:12lL6iBQPZqWsFjA9tqH0lokQrS6/Zq7FhBZDczVRZU=
 github.com/moov-io/go-sftp v0.16.4 h1:fH0yJmlmflAXQz9y0mxR17Gk4AlxrmBmMDguEBAL18A=
 github.com/moov-io/go-sftp v0.16.4/go.mod h1:cx6zcA4SKXMbXudy7GLbR97kqepqCrg8q1gYy9YzZEc=
 github.com/moov-io/iso3166 v0.4.0 h1:WtXIptANC16DrHpbSAt4+itFciCCnA+C6eAi9k7HEsA=

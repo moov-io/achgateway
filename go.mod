@@ -18,7 +18,7 @@ require (
 	github.com/moov-io/ach v1.69.1
 	github.com/moov-io/base v0.68.3
 	github.com/moov-io/cryptfs v0.12.1
-	github.com/moov-io/go-ftp v0.4.1
+	github.com/moov-io/go-ftp v0.4.2
 	github.com/moov-io/go-sftp v0.16.4
 	github.com/ory/dockertest/v4 v4.0.1
 	github.com/ory/mail/v3 v3.0.0
