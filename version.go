@@ -5,4 +5,9 @@
 
 package achgateway
 
-var Version = "v0.37.2"
+// Version is the version of achgateway. Release builds set it from the git tag with
+//
+//	-ldflags "-X github.com/moov-io/achgateway.Version=vX.Y.Z"
+//
+// The value is "dev" for builds that do not set it.
+var Version = "dev"
