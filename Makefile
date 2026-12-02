@@ -61,17 +61,21 @@ docker-push:
 # (or pass --platform via DOCKER_DEFAULT_PLATFORM) so the Dockerfile builds
 # without QEMU. Example: make docker-build-arch ARCH=arm64
 .PHONY: docker-build-arch docker-push-arch docker-manifest
+# Buildx on GitHub-hosted runners attaches provenance attestations by default.
+# That makes ${VERSION}-amd64 a manifest list, and `docker manifest create`
+# fails with "is a manifest list". Keep each arch tag as a single image, and
+# combine them with imagetools so ${VERSION} is linux/amd64 + linux/arm64.
+DOCKER_BUILD_FLAGS ?= --provenance=false --sbom=false
+
 docker-build-arch: update
-	docker build --pull --platform linux/$(ARCH) --build-arg VERSION=${VERSION} -t moov/achgateway:${VERSION}-$(ARCH) -f Dockerfile .
+	docker build --pull --platform linux/$(ARCH) ${DOCKER_BUILD_FLAGS} --build-arg VERSION=${VERSION} -t moov/achgateway:${VERSION}-$(ARCH) -f Dockerfile .
 
 docker-push-arch:
 	docker push moov/achgateway:${VERSION}-$(ARCH)
 
 docker-manifest:
-	docker manifest create moov/achgateway:${VERSION} moov/achgateway:${VERSION}-amd64 moov/achgateway:${VERSION}-arm64
-	docker manifest push moov/achgateway:${VERSION}
-	docker manifest create moov/achgateway:latest moov/achgateway:${VERSION}-amd64 moov/achgateway:${VERSION}-arm64
-	docker manifest push moov/achgateway:latest
+	docker buildx imagetools create -t moov/achgateway:${VERSION} moov/achgateway:${VERSION}-amd64 moov/achgateway:${VERSION}-arm64
+	docker buildx imagetools create -t moov/achgateway:latest moov/achgateway:${VERSION}-amd64 moov/achgateway:${VERSION}-arm64
 
 .PHONY: dev-docker
 dev-docker: update
