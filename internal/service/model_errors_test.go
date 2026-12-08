@@ -28,12 +28,13 @@ func TestSlackAlerting_Validate(t *testing.T) {
 		cfg     SlackAlerting
 		wantErr string
 	}{
-		"access token":      {cfg: SlackAlerting{AccessToken: "xoxb", ChannelID: "C1"}},
-		"webhook":           {cfg: SlackAlerting{WebhookURL: "https://hooks.slack.com/x"}},
-		"empty":             {cfg: SlackAlerting{}, wantErr: "access token or webhook url is missing"},
-		"channel only":      {cfg: SlackAlerting{ChannelID: "C1"}, wantErr: "access token or webhook url is missing"},
-		"webhook and token": {cfg: SlackAlerting{WebhookURL: "u", AccessToken: "xoxb"}, wantErr: "cannot be combined"},
-		"webhook and chan":  {cfg: SlackAlerting{WebhookURL: "u", ChannelID: "C1"}, wantErr: "cannot be combined"},
+		"access token":       {cfg: SlackAlerting{AccessToken: "xoxb", ChannelID: "C1"}},
+		"webhook":            {cfg: SlackAlerting{WebhookURL: "https://hooks.slack.com/x"}},
+		"empty":              {cfg: SlackAlerting{}, wantErr: "access token or webhook url is missing"},
+		"whitespace webhook": {cfg: SlackAlerting{WebhookURL: "   "}, wantErr: "access token or webhook url is missing"},
+		"channel only":       {cfg: SlackAlerting{ChannelID: "C1"}, wantErr: "access token or webhook url is missing"},
+		"webhook and token":  {cfg: SlackAlerting{WebhookURL: "u", AccessToken: "xoxb"}, wantErr: "cannot be combined"},
+		"webhook and chan":   {cfg: SlackAlerting{WebhookURL: "u", ChannelID: "C1"}, wantErr: "cannot be combined"},
 	}
 	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {

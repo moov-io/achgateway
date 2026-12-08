@@ -5,10 +5,13 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/moov-io/achgateway/internal/service"
 	"github.com/slack-go/slack"
 )
+
+const webhookTimeout = 5 * time.Second
 
 type Slack struct {
 	accessToken string
@@ -21,8 +24,8 @@ func NewSlackAlerter(cfg *service.SlackAlerting) (*Slack, error) {
 	if err := cfg.Validate(); err != nil {
 		return nil, err
 	}
-	if cfg.WebhookURL != "" {
-		return &Slack{webhookURL: strings.TrimSpace(cfg.WebhookURL)}, nil
+	if webhookURL := strings.TrimSpace(cfg.WebhookURL); webhookURL != "" {
+		return &Slack{webhookURL: webhookURL}, nil
 	}
 	notifier := &Slack{
 		accessToken: cfg.AccessToken,
@@ -41,11 +44,13 @@ func (s *Slack) AlertError(e error) error {
 	}
 
 	if s.webhookURL != "" {
-		err := slack.PostWebhookContext(context.Background(), s.webhookURL, &slack.WebhookMessage{
+		ctx, cancel := context.WithTimeout(context.Background(), webhookTimeout)
+		defer cancel()
+		err := slack.PostWebhookContext(ctx, s.webhookURL, &slack.WebhookMessage{
 			Text: fmt.Sprintf("%v", e),
 		})
 		if err != nil {
-			return fmt.Errorf("sending slack webhook message: %v", err)
+			return webhookSendError(err, s.webhookURL)
 		}
 		return nil
 	}
@@ -77,4 +82,12 @@ func (s *Slack) AuthTest() error {
 	}
 
 	return nil
+}
+
+func webhookSendError(err error, webhookURL string) error {
+	msg := err.Error()
+	if webhookURL != "" {
+		msg = strings.ReplaceAll(msg, webhookURL, "[webhook]")
+	}
+	return fmt.Errorf("sending slack webhook message: %s", msg)
 }

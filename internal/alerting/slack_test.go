@@ -61,6 +61,13 @@ func TestSlackWebhookAlert__Error(t *testing.T) {
 
 	err = notifier.AlertError(errors.New("error message"))
 	require.ErrorContains(t, err, "sending slack webhook message")
+	require.NotContains(t, err.Error(), svc.URL)
+}
+
+func TestSlackAlerter__WhitespaceWebhook(t *testing.T) {
+	notifier, err := NewSlackAlerter(&service.SlackAlerting{WebhookURL: "   "})
+	require.ErrorContains(t, err, "access token or webhook url is missing")
+	require.Nil(t, notifier)
 }
 
 func TestSlackAlerter__InvalidConfig(t *testing.T) {

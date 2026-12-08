@@ -20,6 +20,7 @@ package service
 import (
 	"errors"
 	"fmt"
+	"strings"
 )
 
 type ErrorAlerting struct {
@@ -75,7 +76,8 @@ type SlackAlerting struct {
 }
 
 func (cfg SlackAlerting) Validate() error {
-	if cfg.WebhookURL != "" {
+	webhookURL := strings.TrimSpace(cfg.WebhookURL)
+	if webhookURL != "" {
 		if cfg.AccessToken != "" || cfg.ChannelID != "" {
 			return errors.New("slack error alerting: webhook url cannot be combined with access token or channel id")
 		}
