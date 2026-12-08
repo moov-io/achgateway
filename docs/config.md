@@ -311,6 +311,7 @@ ACHGateway:
     Slack:
       AccessToken: <string>
       ChannelID: <string>
+      [ WebhookURL: <string> ] # Alternative to AccessToken and ChannelID
     Mock:
       Enabled: <boolean>
 ```

@@ -20,6 +20,7 @@ package service
 import (
 	"errors"
 	"fmt"
+	"strings"
 )
 
 type ErrorAlerting struct {
@@ -31,6 +32,11 @@ func (n ErrorAlerting) Validate() error {
 	if n.PagerDuty != nil {
 		if err := n.PagerDuty.Validate(); err != nil {
 			return fmt.Errorf("pager duty config: %v", err)
+		}
+	}
+	if n.Slack != nil {
+		if err := n.Slack.Validate(); err != nil {
+			return err
 		}
 	}
 	return nil
@@ -63,11 +69,22 @@ type SlackAlerting struct {
 	// A default channel can be specified when creating a Slack app, and this config
 	// can override or be used as the default
 	ChannelID string
+
+	// WebhookURL posts alerts to a Slack incoming webhook and is an alternative
+	// to AccessToken and ChannelID.
+	WebhookURL string
 }
 
 func (cfg SlackAlerting) Validate() error {
+	webhookURL := strings.TrimSpace(cfg.WebhookURL)
+	if webhookURL != "" {
+		if cfg.AccessToken != "" || cfg.ChannelID != "" {
+			return errors.New("slack error alerting: webhook url cannot be combined with access token or channel id")
+		}
+		return nil
+	}
 	if cfg.AccessToken == "" {
-		return errors.New("slack error alerting: access token is missing")
+		return errors.New("slack error alerting: access token or webhook url is missing")
 	}
 	return nil
 }
