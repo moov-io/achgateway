@@ -1,8 +1,10 @@
 package alerting
 
 import (
+	"context"
 	"errors"
 	"fmt"
+	"strings"
 
 	"github.com/moov-io/achgateway/internal/service"
 	"github.com/slack-go/slack"
@@ -11,10 +13,17 @@ import (
 type Slack struct {
 	accessToken string
 	channelID   string
+	webhookURL  string
 	client      *slack.Client
 }
 
 func NewSlackAlerter(cfg *service.SlackAlerting) (*Slack, error) {
+	if err := cfg.Validate(); err != nil {
+		return nil, err
+	}
+	if cfg.WebhookURL != "" {
+		return &Slack{webhookURL: strings.TrimSpace(cfg.WebhookURL)}, nil
+	}
 	notifier := &Slack{
 		accessToken: cfg.AccessToken,
 		channelID:   cfg.ChannelID,
@@ -28,6 +37,16 @@ func NewSlackAlerter(cfg *service.SlackAlerting) (*Slack, error) {
 
 func (s *Slack) AlertError(e error) error {
 	if e == nil {
+		return nil
+	}
+
+	if s.webhookURL != "" {
+		err := slack.PostWebhookContext(context.Background(), s.webhookURL, &slack.WebhookMessage{
+			Text: fmt.Sprintf("%v", e),
+		})
+		if err != nil {
+			return fmt.Errorf("sending slack webhook message: %v", err)
+		}
 		return nil
 	}
 
