@@ -64,4 +64,5 @@ type FileCancellationResponse struct {
 	FileID     string `json:"id"`
 	ShardKey   string `json:"shardKey"`
 	Successful bool   `json:"successful"`
+	Reason     string `json:"reason,omitempty"`
 }

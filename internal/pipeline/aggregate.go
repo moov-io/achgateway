@@ -214,7 +214,7 @@ func (xfagg *aggregator) acceptFile(ctx context.Context, msg incoming.ACHFile) (
 	return resp, nil
 }
 
-func (xfagg *aggregator) cancelFile(ctx context.Context, msg incoming.CancelACHFile) (models.FileCancellationResponse, error) {
+func (xfagg *aggregator) cancelFile(ctx context.Context, msg incoming.CancelACHFile, notFoundReason string) (models.FileCancellationResponse, error) {
 	response, err := xfagg.merger.HandleCancel(ctx, msg)
 	if err != nil {
 		failed := models.FileCancellationResponse{
@@ -227,6 +227,9 @@ func (xfagg *aggregator) cancelFile(ctx context.Context, msg incoming.CancelACHF
 
 	// Send the response back
 	out := models.FileCancellationResponse(response)
+	if !out.Successful {
+		out.Reason = notFoundReason
+	}
 	err = xfagg.eventEmitter.Send(ctx, models.Event{
 		Event: out,
 	})

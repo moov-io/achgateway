@@ -299,6 +299,11 @@ type CancelACHFile incoming.CancelACHFile
 // FileCancellationResponse is a response to the CancelACHFile event signaling if the cancellation was successful.
 type FileCancellationResponse incoming.FileCancellationResponse
 
+const (
+	CancellationReasonNotReceived      = "not_received"
+	CancellationReasonAlreadyProcessed = "already_processed"
+)
+
 // FileUploaded is an event sent after a queued file has been uploaded to the ODFI.
 // The entries and batches may have been merged into a larger file to optimize on cost,
 // network performance, or other configuration.

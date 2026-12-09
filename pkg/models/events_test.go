@@ -140,3 +140,13 @@ func TestPartialReconciliationFile(t *testing.T) {
 	batches := evt.File.Batches
 	require.Len(t, batches, 2)
 }
+
+func TestFileCancellationResponse_ReasonJSON(t *testing.T) {
+	bs, err := json.Marshal(FileCancellationResponse{FileID: "f8", ShardKey: "foo"})
+	require.NoError(t, err)
+	require.JSONEq(t, `{"id":"f8","shardKey":"foo","successful":false}`, string(bs))
+
+	bs, err = json.Marshal(FileCancellationResponse{FileID: "f8", ShardKey: "foo", Reason: CancellationReasonNotReceived})
+	require.NoError(t, err)
+	require.JSONEq(t, `{"id":"f8","shardKey":"foo","successful":false,"reason":"not_received"}`, string(bs))
+}

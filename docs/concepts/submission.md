@@ -112,7 +112,12 @@ Publish a [`CancelACHFile`](https://pkg.go.dev/github.com/moov-io/achgateway/pkg
 }
 ```
 
-ACHGateway emits a [`FileCancellationResponse`](https://pkg.go.dev/github.com/moov-io/achgateway/pkg/models#FileCancellationResponse) event when `CancelACHFile` has a `fileID` and `shardKey`. `successful` is `false` when the file could not be canceled: no pending file was found (already uploaded, or not received yet), no aggregator exists for the `shardKey`, or recording or applying the cancellation failed. The event does not say which of these happened. Requests missing identifiers emit nothing.
+ACHGateway emits a [`FileCancellationResponse`](https://pkg.go.dev/github.com/moov-io/achgateway/pkg/models#FileCancellationResponse) event when `CancelACHFile` has a `fileID` and `shardKey`. `successful` is `false` when the file could not be canceled: no pending file was found (already uploaded, or not received yet), no aggregator exists for the `shardKey`, or recording or applying the cancellation failed. When no pending file was found, `reason` says why:
+
+- `already_processed`: ACHGateway accepted the file earlier and it is no longer pending (merged or uploaded).
+- `not_received`: no file with this ID has been accepted yet.
+
+`reason` is omitted for the other failures and the HTTP cancel response includes it as well. Requests missing identifiers emit nothing.
 
 # Additional Notes
 

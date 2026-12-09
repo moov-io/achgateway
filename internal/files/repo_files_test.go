@@ -49,6 +49,14 @@ func TestRepository(t *testing.T) {
 	err = repo.Record(ctx, accepted)
 	require.NoError(t, err)
 
+	exists, err := repo.Exists(ctx, fileID1)
+	require.NoError(t, err)
+	require.True(t, exists)
+
+	exists, err = repo.Exists(ctx, base.ID())
+	require.NoError(t, err)
+	require.False(t, exists)
+
 	// Cancel
 	err = repo.Cancel(ctx, fileID1)
 	require.NoError(t, err)

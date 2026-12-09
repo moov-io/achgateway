@@ -11,12 +11,14 @@ import (
 
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/trace"
+	"google.golang.org/grpc/codes"
 )
 
 type Repository interface {
 	Record(ctx context.Context, file AcceptedFile) error
 	Cleanup(ctx context.Context, file AcceptedFile) error
 	Cancel(ctx context.Context, fileID string) error
+	Exists(ctx context.Context, fileID string) (bool, error)
 }
 
 func NewRepository(db *sql.DB) Repository {
@@ -95,6 +97,22 @@ func (r *sqlRepository) Cancel(ctx context.Context, fileID string) error {
 	return nil
 }
 
+func (r *sqlRepository) Exists(ctx context.Context, fileID string) (bool, error) {
+	ctx, span := telemetry.StartSpan(ctx, "files-exists", trace.WithAttributes(
+		attribute.String("achgateway.file_id", fileID),
+		attribute.String("achgateway.database", "mysql"),
+	))
+	defer span.End()
+
+	var count int
+	qry := `SELECT COUNT(1) FROM files WHERE file_id = ?;`
+	err := r.db.QueryRowContext(ctx, qry, fileID).Scan(&count)
+	if err != nil {
+		return false, fmt.Errorf("looking up file failed: %w", err)
+	}
+	return count > 0, nil
+}
+
 type spannerRepository struct {
 	client *spanner.Client
 }
@@ -149,4 +167,21 @@ func (r *spannerRepository) Cancel(ctx context.Context, fileID string) error {
 		return fmt.Errorf("saving file cancellation failed: %w", err)
 	}
 	return nil
+}
+
+func (r *spannerRepository) Exists(ctx context.Context, fileID string) (bool, error) {
+	ctx, span := telemetry.StartSpan(ctx, "files-exists", trace.WithAttributes(
+		attribute.String("achgateway.file_id", fileID),
+		attribute.String("achgateway.database", "spanner"),
+	))
+	defer span.End()
+
+	_, err := r.client.Single().ReadRow(ctx, "files", spanner.Key{fileID}, []string{"file_id"})
+	if spanner.ErrCode(err) == codes.NotFound {
+		return false, nil
+	}
+	if err != nil {
+		return false, fmt.Errorf("looking up file failed: %w", err)
+	}
+	return true, nil
 }

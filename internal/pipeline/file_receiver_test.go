@@ -475,6 +475,36 @@ func TestCancelACHFile_SuccessEmitsOnlyTheResponse(t *testing.T) {
 	require.True(t, (<-fr.CancellationResponses).Successful)
 }
 
+func TestCancelACHFile_NotFoundEmitsReason(t *testing.T) {
+	tests := []struct {
+		name       string
+		repo       *files.MockRepository
+		successful bool
+		wantReason string
+	}{
+		{"file was accepted before", &files.MockRepository{}, false, models.CancellationReasonAlreadyProcessed},
+		{"file was never received", &files.MockRepository{Missing: true}, false, models.CancellationReasonNotReceived},
+		{"lookup fails", &files.MockRepository{ExistsErr: errors.New("db down")}, false, ""},
+		{"successful cancel has no reason", &files.MockRepository{Missing: true}, true, ""},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			emitter := &events.MockEmitter{}
+			merger := &MockXferMerging{
+				CancellationResponse: incoming.FileCancellationResponse{FileID: "f7", ShardKey: "foo", Successful: tc.successful},
+			}
+			fr := cancelReceiver(merger, tc.repo, emitter)
+
+			require.NoError(t, fr.cancelACHFile(context.Background(), &models.CancelACHFile{FileID: "f7", ShardKey: "foo"}))
+
+			requireCancellationEvent(t, emitter, "f7", "foo", tc.successful)
+			sent := emitter.Sent()
+			require.Equal(t, tc.wantReason, sent[0].Event.(*models.FileCancellationResponse).Reason)
+			require.Equal(t, tc.wantReason, (<-fr.CancellationResponses).Reason)
+		})
+	}
+}
+
 func TestCancelACHFile_MissingIDsEmitNothing(t *testing.T) {
 	for name, cancel := range map[string]*models.CancelACHFile{
 		"nil":          nil,
