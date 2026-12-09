@@ -217,7 +217,12 @@ func (xfagg *aggregator) acceptFile(ctx context.Context, msg incoming.ACHFile) (
 func (xfagg *aggregator) cancelFile(ctx context.Context, msg incoming.CancelACHFile) (models.FileCancellationResponse, error) {
 	response, err := xfagg.merger.HandleCancel(ctx, msg)
 	if err != nil {
-		return models.FileCancellationResponse{}, err
+		failed := models.FileCancellationResponse{
+			FileID:     msg.FileID,
+			ShardKey:   msg.ShardKey,
+			Successful: false,
+		}
+		return models.FileCancellationResponse{}, errors.Join(err, sendCancellationFailed(ctx, xfagg.eventEmitter, failed))
 	}
 
 	// Send the response back
@@ -229,6 +234,16 @@ func (xfagg *aggregator) cancelFile(ctx context.Context, msg incoming.CancelACHF
 		return out, fmt.Errorf("problem emitting file cancellation response: %w", err)
 	}
 	return out, nil
+}
+
+func sendCancellationFailed(ctx context.Context, emitter events.Emitter, failed models.FileCancellationResponse) error {
+	err := emitter.Send(ctx, models.Event{
+		Event: failed,
+	})
+	if err != nil {
+		return fmt.Errorf("problem emitting failed file cancellation response: %w", err)
+	}
+	return nil
 }
 
 func (xfagg *aggregator) withEachFile(when time.Time) error {

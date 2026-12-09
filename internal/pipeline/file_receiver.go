@@ -515,14 +515,19 @@ func (fr *FileReceiver) cancelACHFile(ctx context.Context, cancel *models.Cancel
 	}
 
 	// Get the Aggregator from the config
+	failed := models.FileCancellationResponse{
+		FileID:     cancel.FileID,
+		ShardKey:   cancel.ShardKey,
+		Successful: false,
+	}
+
 	agg := fr.getAggregator(ctx, cancel.ShardKey)
 	if agg == nil {
-		fr.CancellationResponses <- models.FileCancellationResponse{
-			FileID:     cancel.FileID,
-			ShardKey:   cancel.ShardKey,
-			Successful: false,
-		}
-		return fmt.Errorf("no aggregator for shard key %s found", cancel.ShardKey)
+		fr.CancellationResponses <- failed
+		return errors.Join(
+			fmt.Errorf("no aggregator for shard key %s found", cancel.ShardKey),
+			sendCancellationFailed(ctx, fr.eventEmitter, failed),
+		)
 	}
 
 	logger := fr.logger.With(log.Fields{
@@ -534,7 +539,10 @@ func (fr *FileReceiver) cancelACHFile(ctx context.Context, cancel *models.Cancel
 	// Record the cancellation
 	err := fr.fileRepository.Cancel(ctx, cancel.FileID)
 	if err != nil {
-		return logger.Error().LogErrorf("problem recording cancellation: %v", err).Err()
+		return errors.Join(
+			logger.Error().LogErrorf("problem recording cancellation: %v", err).Err(),
+			sendCancellationFailed(ctx, fr.eventEmitter, failed),
+		)
 	}
 	logger.Log("begin canceling ACH file")
 

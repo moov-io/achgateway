@@ -382,3 +382,111 @@ func TestGetAggregator_UsesConfigMappings(t *testing.T) {
 	require.NotNil(t, agg)
 	require.Equal(t, "testing", agg.shard.Name)
 }
+
+func cancelReceiver(merger *MockXferMerging, repo *files.MockRepository, emitter *events.MockEmitter) *FileReceiver {
+	return &FileReceiver{
+		logger:           log.NewTestLogger(),
+		defaultShardName: "testing",
+		shardRepository: shards.NewInMemoryRepository(service.ShardMapping{
+			ShardKey:  "foo",
+			ShardName: "testing",
+		}),
+		shardAggregators: map[string]*aggregator{
+			"testing": {
+				logger:       log.NewTestLogger(),
+				shard:        service.Shard{Name: "testing"},
+				merger:       merger,
+				eventEmitter: emitter,
+			},
+		},
+		fileRepository:        repo,
+		eventEmitter:          emitter,
+		CancellationResponses: make(chan models.FileCancellationResponse, 1),
+	}
+}
+
+func requireCancellationEvent(t *testing.T, emitter *events.MockEmitter, fileID, shardKey string, successful bool) {
+	t.Helper()
+
+	sent := emitter.Sent()
+	require.Len(t, sent, 1)
+	response, ok := sent[0].Event.(*models.FileCancellationResponse)
+	require.True(t, ok, "got %T", sent[0].Event)
+	require.Equal(t, fileID, response.FileID)
+	require.Equal(t, shardKey, response.ShardKey)
+	require.Equal(t, successful, response.Successful)
+}
+
+func TestCancelACHFile_NoAggregatorEmitsFailure(t *testing.T) {
+	emitter := &events.MockEmitter{}
+	fr := cancelReceiver(&MockXferMerging{}, &files.MockRepository{}, emitter)
+	delete(fr.shardAggregators, "testing")
+
+	err := fr.cancelACHFile(context.Background(), &models.CancelACHFile{FileID: "f1", ShardKey: "foo"})
+	require.EqualError(t, err, "no aggregator for shard key foo found")
+
+	requireCancellationEvent(t, emitter, "f1", "foo", false)
+	require.False(t, (<-fr.CancellationResponses).Successful)
+}
+
+func TestCancelACHFile_RecordErrorEmitsFailure(t *testing.T) {
+	emitter := &events.MockEmitter{}
+	merger := &MockXferMerging{}
+	fr := cancelReceiver(merger, &files.MockRepository{Err: errors.New("db down")}, emitter)
+
+	err := fr.cancelACHFile(context.Background(), &models.CancelACHFile{FileID: "f2", ShardKey: "foo"})
+	require.ErrorContains(t, err, "problem recording cancellation: db down")
+
+	requireCancellationEvent(t, emitter, "f2", "foo", false)
+	require.Nil(t, merger.LatestCancel)
+}
+
+func TestCancelACHFile_MergerErrorEmitsFailure(t *testing.T) {
+	emitter := &events.MockEmitter{}
+	fr := cancelReceiver(&MockXferMerging{Err: errors.New("rename failed")}, &files.MockRepository{}, emitter)
+
+	err := fr.cancelACHFile(context.Background(), &models.CancelACHFile{FileID: "f3", ShardKey: "foo"})
+	require.ErrorContains(t, err, "problem canceling file: rename failed")
+
+	requireCancellationEvent(t, emitter, "f3", "foo", false)
+	require.Empty(t, fr.CancellationResponses)
+}
+
+func TestCancelACHFile_EmitFailureIsReturnedWithOriginalError(t *testing.T) {
+	emitter := &events.MockEmitter{}
+	emitter.SetSendError(errors.New("kafka down"))
+	fr := cancelReceiver(&MockXferMerging{Err: errors.New("rename failed")}, &files.MockRepository{}, emitter)
+
+	err := fr.cancelACHFile(context.Background(), &models.CancelACHFile{FileID: "f4", ShardKey: "foo"})
+	require.ErrorContains(t, err, "rename failed")
+	require.ErrorContains(t, err, "problem emitting failed file cancellation response: kafka down")
+}
+
+func TestCancelACHFile_SuccessEmitsOnlyTheResponse(t *testing.T) {
+	emitter := &events.MockEmitter{}
+	merger := &MockXferMerging{
+		CancellationResponse: incoming.FileCancellationResponse{FileID: "f5", ShardKey: "foo", Successful: true},
+	}
+	fr := cancelReceiver(merger, &files.MockRepository{}, emitter)
+
+	require.NoError(t, fr.cancelACHFile(context.Background(), &models.CancelACHFile{FileID: "f5", ShardKey: "foo"}))
+
+	requireCancellationEvent(t, emitter, "f5", "foo", true)
+	require.True(t, (<-fr.CancellationResponses).Successful)
+}
+
+func TestCancelACHFile_MissingIDsEmitNothing(t *testing.T) {
+	for name, cancel := range map[string]*models.CancelACHFile{
+		"nil":          nil,
+		"no file id":   {ShardKey: "foo"},
+		"no shard key": {FileID: "f6"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			emitter := &events.MockEmitter{}
+			fr := cancelReceiver(&MockXferMerging{}, &files.MockRepository{}, emitter)
+
+			require.EqualError(t, fr.cancelACHFile(context.Background(), cancel), "missing fileID or shardKey")
+			require.Empty(t, emitter.Sent())
+		})
+	}
+}
