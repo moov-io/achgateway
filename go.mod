@@ -19,7 +19,7 @@ require (
 	github.com/moov-io/base v0.68.4
 	github.com/moov-io/cryptfs v0.12.2
 	github.com/moov-io/go-ftp v0.4.3
-	github.com/moov-io/go-sftp v0.16.5
+	github.com/moov-io/go-sftp v0.17.0
 	github.com/ory/dockertest/v4 v4.0.1
 	github.com/ory/mail/v3 v3.0.0
 	github.com/pkg/errors v0.9.1
@@ -35,9 +35,9 @@ require (
 	gocloud.dev v0.50.0
 	gocloud.dev/pubsub/kafkapubsub v0.50.0
 	goftp.io/server/v2 v2.0.3
-	golang.org/x/crypto v0.60.0
+	golang.org/x/crypto v0.61.0
 	golang.org/x/sync v0.25.0
-	golang.org/x/text v0.44.0
+	golang.org/x/text v0.45.0
 	google.golang.org/api v0.317.0
 )
 
@@ -195,9 +195,9 @@ require (
 	go.opentelemetry.io/otel/sdk/metric v1.47.0 // indirect
 	go.opentelemetry.io/proto/otlp v1.11.1 // indirect
 	golang.org/x/exp v0.0.0-20261201173642-769317750722 // indirect
-	golang.org/x/net v0.63.0 // indirect
+	golang.org/x/net v0.64.0 // indirect
 	golang.org/x/oauth2 v0.38.0 // indirect
-	golang.org/x/sys v0.50.0 // indirect
+	golang.org/x/sys v0.51.0 // indirect
 	golang.org/x/time v0.16.0 // indirect
 	golang.org/x/xerrors v0.0.0-20240903120638-7835f813f4da // indirect
 	google.golang.org/genproto v0.0.0-20261201194521-28d205f37f71 // indirect

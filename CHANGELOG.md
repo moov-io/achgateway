@@ -26,6 +26,10 @@ IMPROVEMENTS
 - alerting: include hostname and a deeper stack in PagerDuty details
 - docs: document merge isolation, mapping completeness, and FileUploaded emit behavior
 
+BUILD
+
+- build: update github.com/moov-io/go-sftp to v0.17.0
+
 ## v0.33.3 (Released 2025-06-24)
 
 BUILD
