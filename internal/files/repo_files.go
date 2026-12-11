@@ -163,6 +163,10 @@ func (r *spannerRepository) Cancel(ctx context.Context, fileID string) error {
 		[]interface{}{fileID, time.Now().In(time.UTC)},
 	)
 	_, err := r.client.Apply(ctx, []*spanner.Mutation{m})
+	// Missing rows are a no-op so cancel-before-receive matches MySQL's 0-row UPDATE.
+	if spanner.ErrCode(err) == codes.NotFound {
+		return nil
+	}
 	if err != nil {
 		return fmt.Errorf("saving file cancellation failed: %w", err)
 	}
