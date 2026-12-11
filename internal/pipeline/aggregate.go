@@ -33,6 +33,7 @@ import (
 	"github.com/moov-io/achgateway/internal/alerting"
 	"github.com/moov-io/achgateway/internal/audittrail"
 	"github.com/moov-io/achgateway/internal/events"
+	"github.com/moov-io/achgateway/internal/files"
 	"github.com/moov-io/achgateway/internal/incoming"
 	"github.com/moov-io/achgateway/internal/notify"
 	"github.com/moov-io/achgateway/internal/output"
@@ -214,7 +215,7 @@ func (xfagg *aggregator) acceptFile(ctx context.Context, msg incoming.ACHFile) (
 	return resp, nil
 }
 
-func (xfagg *aggregator) cancelFile(ctx context.Context, msg incoming.CancelACHFile) (models.FileCancellationResponse, error) {
+func (xfagg *aggregator) cancelFile(ctx context.Context, msg incoming.CancelACHFile, fileRepo files.Repository, logger log.Logger) (models.FileCancellationResponse, error) {
 	response, err := xfagg.merger.HandleCancel(ctx, msg)
 	if err != nil {
 		failed := models.FileCancellationResponse{
@@ -227,6 +228,9 @@ func (xfagg *aggregator) cancelFile(ctx context.Context, msg incoming.CancelACHF
 
 	// Send the response back
 	out := models.FileCancellationResponse(response)
+	if !out.Successful {
+		out.Reason = cancellationNotFoundReason(ctx, logger, fileRepo, msg.FileID)
+	}
 	err = xfagg.eventEmitter.Send(ctx, models.Event{
 		Event: out,
 	})

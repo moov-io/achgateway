@@ -547,7 +547,7 @@ func (fr *FileReceiver) cancelACHFile(ctx context.Context, cancel *models.Cancel
 	logger.Log("begin canceling ACH file")
 
 	evt := incoming.CancelACHFile(*cancel)
-	response, err := agg.cancelFile(ctx, evt)
+	response, err := agg.cancelFile(ctx, evt, fr.fileRepository, logger)
 	if err != nil {
 		return logger.Error().LogErrorf("problem canceling file: %v", err).Err()
 	}
@@ -556,4 +556,19 @@ func (fr *FileReceiver) cancelACHFile(ctx context.Context, cancel *models.Cancel
 
 	logger.Log("finished cancel of file")
 	return nil
+}
+
+func cancellationNotFoundReason(ctx context.Context, logger log.Logger, repo files.Repository, fileID string) string {
+	if repo == nil {
+		return ""
+	}
+	accepted, err := repo.Exists(ctx, fileID)
+	if err != nil {
+		logger.Warn().Logf("unable to look up file for the cancellation reason: %v", err)
+		return ""
+	}
+	if accepted {
+		return models.CancellationReasonAlreadyProcessed
+	}
+	return models.CancellationReasonNotReceived
 }

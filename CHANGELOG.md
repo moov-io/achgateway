@@ -15,6 +15,7 @@ IMPROVEMENTS
 - pipeline: snapshot expected inputs before writing the local `uploaded/` cache
 - pipeline: stabilize cancel matching so basename collisions cannot skip unrelated files
 - pipeline: emit FileCancellationResponse with successful=false when canceling errors
+- pipeline: add FileCancellationResponse.reason (`already_processed` vs `not_received`) when no pending file is found
 - pipeline: cap merge `MaxDollarAmount` at Nacha's file debit/credit limit
 - pipeline: add `ach_unmapped_input_files` Prometheus metric
 - odfi: treat missing local inbound/recon/return dirs as empty instead of failing cleanup/process

@@ -438,6 +438,7 @@ func TestCancelACHFile_RecordErrorEmitsFailure(t *testing.T) {
 	require.ErrorContains(t, err, "problem recording cancellation: db down")
 
 	requireCancellationEvent(t, emitter, "f2", "foo", false)
+	require.Empty(t, emitter.Sent()[0].Event.(*models.FileCancellationResponse).Reason)
 	require.Nil(t, merger.LatestCancel)
 }
 
@@ -473,6 +474,44 @@ func TestCancelACHFile_SuccessEmitsOnlyTheResponse(t *testing.T) {
 
 	requireCancellationEvent(t, emitter, "f5", "foo", true)
 	require.True(t, (<-fr.CancellationResponses).Successful)
+}
+
+func TestCancelACHFile_NotFoundEmitsReason(t *testing.T) {
+	found, missing := true, false
+	tests := []struct {
+		name       string
+		repo       *files.MockRepository
+		successful bool
+		wantReason string
+		wantLookup bool
+	}{
+		{"file was accepted before", &files.MockRepository{Found: &found}, false, models.CancellationReasonAlreadyProcessed, true},
+		{"file was never received", &files.MockRepository{Found: &missing}, false, models.CancellationReasonNotReceived, true},
+		{"lookup fails", &files.MockRepository{ExistsErr: errors.New("db down")}, false, "", true},
+		{"no files database", &files.MockRepository{}, false, "", true},
+		{"successful cancel skips lookup", &files.MockRepository{ExistsErr: errors.New("should not lookup")}, true, "", false},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			emitter := &events.MockEmitter{}
+			merger := &MockXferMerging{
+				CancellationResponse: incoming.FileCancellationResponse{FileID: "f7", ShardKey: "foo", Successful: tc.successful},
+			}
+			fr := cancelReceiver(merger, tc.repo, emitter)
+
+			require.NoError(t, fr.cancelACHFile(context.Background(), &models.CancelACHFile{FileID: "f7", ShardKey: "foo"}))
+
+			requireCancellationEvent(t, emitter, "f7", "foo", tc.successful)
+			sent := emitter.Sent()
+			require.Equal(t, tc.wantReason, sent[0].Event.(*models.FileCancellationResponse).Reason)
+			require.Equal(t, tc.wantReason, (<-fr.CancellationResponses).Reason)
+			if tc.wantLookup {
+				require.Equal(t, 1, tc.repo.ExistsCalls)
+			} else {
+				require.Equal(t, 0, tc.repo.ExistsCalls)
+			}
+		})
+	}
 }
 
 func TestCancelACHFile_MissingIDsEmitNothing(t *testing.T) {
