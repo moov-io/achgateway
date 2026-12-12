@@ -219,6 +219,67 @@ func TestFileReceiver__InvalidQueueFile(t *testing.T) {
 	require.Contains(t, iqf.Error, "reading QueueACHFile failed: ImmediateDestination")
 }
 
+// gatedSubscription hands out a message only after its gate opens, even when ctx
+// is done by then. This is the case where Receive has taken a message off its
+// queue just as the receive loop cancels ctx to move on to the next message.
+type gatedSubscription struct {
+	stream.Subscription
+	gate chan struct{}
+}
+
+func (s *gatedSubscription) Receive(ctx context.Context) (*pubsub.Message, error) {
+	<-s.gate
+	return s.Subscription.Receive(context.Background())
+}
+
+func TestFileReceiver__handleMessageKeepsMessageReceivedAtCancel(t *testing.T) {
+	emitter := &events.MockEmitter{}
+	fr := &FileReceiver{
+		logger:       log.NewTestLogger(),
+		cfg:          &service.Config{},
+		eventEmitter: emitter,
+	}
+
+	file, err := ach.ReadFile(filepath.Join("..", "incoming", "odfi", "testdata", "return-no-batch-controls.ach"))
+	require.ErrorContains(t, err, ach.ErrFileHeader.Error())
+
+	bs, err := compliance.Protect(nil, models.Event{
+		Event: models.QueueACHFile{
+			FileID:   base.ID(),
+			ShardKey: "testing",
+			File:     file,
+		},
+	})
+	require.NoError(t, err)
+
+	pub, sub := streamtest.InmemStream(t)
+	require.NoError(t, pub.Send(context.Background(), &pubsub.Message{Body: bs}))
+
+	gated := &gatedSubscription{Subscription: sub, gate: make(chan struct{})}
+
+	ctx, cancel := context.WithCancel(context.Background())
+	out := fr.handleMessage(ctx, gated)
+
+	// The receive loop cancels ctx (for example after a message arrived on the other
+	// subscription) just before Receive hands over the message it has taken.
+	cancel()
+	time.Sleep(50 * time.Millisecond)
+	close(gated.gate)
+
+	// The message was received, so it must be processed and not dropped.
+	require.Eventually(t, func() bool {
+		return len(emitter.Sent()) >= 1
+	}, 2*time.Second, 10*time.Millisecond)
+	require.Equal(t, "InvalidQueueFile", emitter.Sent()[0].Type)
+
+	select {
+	case err := <-out:
+		require.ErrorContains(t, err, "reading QueueACHFile failed")
+	case <-time.After(2 * time.Second):
+		t.Fatal("handleMessage did not report the processed message")
+	}
+}
+
 func TestFileReceiver__InvalidQueueFile_ProducerErr(t *testing.T) {
 	fr := testFileReceiver(t)
 

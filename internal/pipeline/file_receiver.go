@@ -205,55 +205,40 @@ func (fr *FileReceiver) handleMessage(ctx context.Context, sub stream.Subscripti
 	if sub == nil {
 		return out
 	}
-	cleanup := func() {
-		out <- nil
-	}
 	go func() {
-		receiver := make(chan *processableMessage)
-		go func() {
-			msg, err := sub.Receive(ctx)
+		// Receive returns when ctx is canceled, so this goroutine exits with it.
+		// A message that Receive returns is always processed, even if ctx was canceled
+		// in the meantime. Dropping it would leave it unprocessed and unacknowledged.
+		msg, err := sub.Receive(ctx)
 
-			traceCtx, span := telemetry.StartSpan(context.Background(), "file-receiver-handle-message")
-			defer span.End()
+		traceCtx, span := telemetry.StartSpan(context.Background(), "file-receiver-handle-message")
+		defer span.End()
 
-			if err != nil {
-				if errors.Is(err, context.Canceled) {
-					return
-				}
-				if strings.Contains(err.Error(), "Subscription has been Shutdown") {
-					return
-				}
-
-				// Include the error in the span since it's interesting
-				telemetry.RecordError(traceCtx, err)
-
-				// Bubble up some errors to alerting
-				if isNetworkError(err) {
-					out <- err
-					return
-				}
-				fr.logger.LogErrorf("ERROR receiving message: %v", err)
-			}
-			receiver <- &processableMessage{
-				ctx: traceCtx,
-				msg: msg,
-			}
-		}()
-
-		select {
-		case m := <-receiver:
-			if m != nil && m.msg != nil {
-				out <- fr.processMessage(m.ctx, m.msg)
+		if err != nil {
+			if errors.Is(err, context.Canceled) {
+				out <- nil
 				return
-			} else {
-				cleanup()
+			}
+			if strings.Contains(err.Error(), "Subscription has been Shutdown") {
+				out <- nil
 				return
 			}
 
-		case <-ctx.Done():
-			cleanup()
+			// Include the error in the span since it's interesting
+			telemetry.RecordError(traceCtx, err)
+
+			// Bubble up some errors to alerting
+			if isNetworkError(err) {
+				out <- err
+				return
+			}
+			fr.logger.LogErrorf("ERROR receiving message: %v", err)
+		}
+		if msg == nil {
+			out <- nil
 			return
 		}
+		out <- fr.processMessage(traceCtx, msg)
 	}()
 	return out
 }
