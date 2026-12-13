@@ -280,6 +280,38 @@ func TestFileReceiver__handleMessageKeepsMessageReceivedAtCancel(t *testing.T) {
 	}
 }
 
+func TestFileReceiver__handleMessageWaitsWhenSubscriptionIsShutdown(t *testing.T) {
+	fr := &FileReceiver{
+		logger:       log.NewTestLogger(),
+		cfg:          &service.Config{},
+		eventEmitter: &events.MockEmitter{},
+	}
+
+	_, sub := streamtest.InmemStream(t)
+	require.NoError(t, sub.Shutdown(context.Background()))
+
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+
+	// Start counts each value on out as a handled file and then calls handleMessage
+	// again. A shut down subscription fails each Receive at once, so a value here
+	// while ctx is still active would make Start loop without pause.
+	out := fr.handleMessage(ctx, sub)
+	select {
+	case err := <-out:
+		t.Fatalf("handleMessage completed while ctx was active: %v", err)
+	case <-time.After(250 * time.Millisecond):
+	}
+
+	// Canceling ctx does not turn the failed receive into a handled file either.
+	cancel()
+	select {
+	case err := <-out:
+		t.Fatalf("handleMessage reported a file after ctx was canceled: %v", err)
+	case <-time.After(100 * time.Millisecond):
+	}
+}
+
 func TestFileReceiver__InvalidQueueFile_ProducerErr(t *testing.T) {
 	fr := testFileReceiver(t)
 

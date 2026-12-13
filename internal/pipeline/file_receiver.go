@@ -190,11 +190,6 @@ func (fr *FileReceiver) RegisterAdminRoutes(r *admin.Server) {
 	sub.HandleFunc("/pipeline/{isolatedDirectory}/file-uploaded", fr.manuallyProduceFileUploaded())
 }
 
-type processableMessage struct {
-	ctx context.Context
-	msg *pubsub.Message
-}
-
 // handleMessage will listen for an incoming.ACHFile to pass off to an aggregator for the shard
 // responsible. It does so with a database lookup and the fixed set of Shards from the file config.
 func (fr *FileReceiver) handleMessage(ctx context.Context, sub stream.Subscription) chan error {
@@ -215,12 +210,13 @@ func (fr *FileReceiver) handleMessage(ctx context.Context, sub stream.Subscripti
 		defer span.End()
 
 		if err != nil {
+			// Send nothing on out here. Start counts every value on out as a handled
+			// file, and a subscription that was shut down fails each Receive at once,
+			// so sending would make Start call handleMessage in a busy loop.
 			if errors.Is(err, context.Canceled) {
-				out <- nil
 				return
 			}
 			if strings.Contains(err.Error(), "Subscription has been Shutdown") {
-				out <- nil
 				return
 			}
 
