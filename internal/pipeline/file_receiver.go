@@ -206,7 +206,7 @@ func (fr *FileReceiver) handleMessage(ctx context.Context, sub stream.Subscripti
 		// in the meantime. Dropping it would leave it unprocessed and unacknowledged.
 		msg, err := sub.Receive(ctx)
 
-		traceCtx, span := telemetry.StartSpan(context.Background(), "file-receiver-handle-message")
+		traceCtx, span := telemetry.StartSpan(context.WithoutCancel(ctx), "file-receiver-handle-message")
 		defer span.End()
 
 		if err != nil {
