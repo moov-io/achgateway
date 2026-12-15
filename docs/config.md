@@ -154,8 +154,10 @@ The database is optional. Without it, ACHGateway keeps the shard mappings from `
       Storage:
         [ Directory: <string> | default = "storage" ]
         [ CleanupLocalDirectory: <boolean> | default = false]
-        # When false, ACHGateway deletes each file from the remote server after it
-        # downloads and processes the file.
+        # When false, ACHGateway deletes each downloaded file from the remote server
+        # after the processing pass finishes without error. This also deletes a file
+        # that no processor handles. To keep the files, set this to true. If
+        # CleanupLocalDirectory is true and Audit is not configured, no copy remains.
         [ KeepRemoteFiles: <boolean> | default = false]
         [ RemoveZeroByteFiles: <boolean> | default = false]
 ```
@@ -324,7 +326,10 @@ The database is optional. Without it, ACHGateway keeps the shard mappings from `
           AES:
             [ Base64Key: <string> | default = "" ]
           Encoding: <string> # Example: base64
-      # Cleanup removes old, processed directories. See /ops/cleanup/
+      # Cleanup removes old directories from the storage directory after the retention
+      # period. It checks for the cache entry in uploaded/, not for a successful upload.
+      # It can delete a directory with files that failed to upload. Check the
+      # FileUploaded events before you enable it. See /ops/cleanup/
       Cleanup:
         [ Enabled: <boolean> | default = false ]
         RetentionDuration: <duration> # Required when Enabled is true. Example: 24h

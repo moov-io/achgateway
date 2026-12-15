@@ -361,7 +361,9 @@ paths:
         '200':
           description: Inbound processing completed successfully. The response body is empty.
         '400':
-          description: Inbound processing failed, or the request method is not PUT. For a failure, the body is `{"error": "<message>"}`.
+          description: |-
+            Inbound processing failed, or the request method is not PUT.
+            For a failure, the body is a JSON object with an `error` field that holds the message.
 
   /shards/{shardName}/pipeline/{isolatedDirectory}/file-uploaded:
     put:

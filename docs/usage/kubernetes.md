@@ -20,6 +20,8 @@ Read these points before you deploy:
 
 ## Configuration
 
+This example has no `Database` section, so ACHGateway does not record the accepted files. It does not check that a file ID is new. If a client reuses a shard and file ID before the cutoff, the second file replaces the first queued file. Add a MySQL or Spanner `Database` section for production, or use this example only where file IDs are unique.
+
 ```yaml
 apiVersion: v1
 kind: ConfigMap

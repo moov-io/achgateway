@@ -71,7 +71,7 @@ Keep the volume for as long as files can be in the queue. Without the volume, a 
 `docker stop` sends `SIGTERM`. ACHGateway logs the signal at `info` level, stops the public and admin HTTP servers, and exits with status `0`. The HTTP servers stop accepting new connections and wait for the requests that are in progress, which includes a running `/trigger-cutoff`. ACHGateway does not wait for scheduled cutoffs or for Kafka messages that are in progress:
 
 - Files that were accepted before the signal are on disk in the storage directory. If the storage directory is on a volume, the files stay in the queue after the next start and are uploaded at the next cutoff.
-- An HTTP request that is longer than the stop timeout is cut off when Docker sends `SIGKILL`. Check the response in your client, and send the request again if it failed.
+- An HTTP request that is longer than the stop timeout is cut off when Docker sends `SIGKILL`. Do not send the request again to recover it: the files of the first request were moved to a new directory before the upload, so the second request can return `200` without the upload of those files. Check the `FileUploaded` events and the upload agent's `Outbound` directory first, and find the files that were not uploaded.
 - ACHGateway acknowledges a Kafka message after it queues the file. When `Inbound.Kafka.AutoCommit` is `true`, it acknowledges the message when it receives it, before the file is queued. A message that was in progress at shutdown can be lost in this case. After a restart, check the lag of the consumer group.
 - A scheduled cutoff that is running can stop before its upload finishes, because ACHGateway exits without waiting for it. A longer stop timeout (`docker stop -t` or `stop_grace_period`) only helps requests that are in progress on the HTTP servers, such as `/trigger-cutoff`. Stop the container outside of the cutoff windows of your shards. After a restart, check the `FileUploaded` events and the upload agent's `Outbound` directory for the files of that cutoff.
 
@@ -133,7 +133,7 @@ The FTP container runs as `root`, so the files that it writes into `testdata/ftp
 ```
 $ docker compose down
 $ sudo chown -R "$(id -u):$(id -g)" ../../testdata/ftp-server
-$ git clean -fd ../../testdata/ftp-server/
+$ git clean -fdx ../../testdata/ftp-server/
 $ git checkout -- ../../testdata/ftp-server/
 ```
 
