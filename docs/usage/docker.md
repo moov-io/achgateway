@@ -134,7 +134,6 @@ The FTP container runs as `root`, so the files that it writes into `testdata/ftp
 $ docker compose down
 $ sudo chown -R "$(id -u):$(id -g)" ../../testdata/ftp-server
 $ git clean -fdx ../../testdata/ftp-server/outbound/
-$ git checkout -- ../../testdata/ftp-server/
 ```
 
 ### Process files from your ODFI
