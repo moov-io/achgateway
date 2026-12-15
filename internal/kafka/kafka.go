@@ -14,6 +14,12 @@ import (
 	"gocloud.dev/pubsub/kafkapubsub"
 )
 
+// These variables let tests replace the functions that connect to Kafka.
+var (
+	openKafkaTopic        = kafkapubsub.OpenTopic
+	openKafkaSubscription = kafkapubsub.OpenSubscription
+)
+
 type MSKAccessTokenProvider struct {
 	Region      string
 	Profile     string
@@ -41,7 +47,19 @@ func (m *MSKAccessTokenProvider) Token() (*sarama.AccessToken, error) {
 	return &sarama.AccessToken{Token: token}, nil
 }
 
+// OpenTopic opens the topic and gives up after a connect timeout.
+// Use it while the service starts, so a missing broker stops the process.
 func OpenTopic(logger log.Logger, cfg *service.KafkaConfig) (*pubsub.Topic, error) {
+	return openTopic(logger, cfg, connectTimeout)
+}
+
+// OpenTopicNoTimeout opens the topic without a connect timeout.
+// Use it for a running service, such as the notifications after an upload.
+func OpenTopicNoTimeout(logger log.Logger, cfg *service.KafkaConfig) (*pubsub.Topic, error) {
+	return openTopic(logger, cfg, 0)
+}
+
+func openTopic(logger log.Logger, cfg *service.KafkaConfig, timeout time.Duration) (*pubsub.Topic, error) {
 	config := kafkapubsub.MinimalConfig()
 	config.Net.TLS.Enable = cfg.TLS
 	config.Version = sarama.V2_8_2_0
@@ -83,10 +101,29 @@ func OpenTopic(logger log.Logger, cfg *service.KafkaConfig) (*pubsub.Topic, erro
 		Set("topic", log.String(cfg.Topic)).
 		Log("opening kafka topic")
 
-	return kafkapubsub.OpenTopic(cfg.Brokers, config, cfg.Topic, nil)
+	// Read the variable here, so the goroutine in openWithTimeout does not read it later.
+	open := openKafkaTopic
+	return openWithTimeout("topic "+cfg.Topic, cfg.Brokers, timeout,
+		func() (*pubsub.Topic, error) {
+			return open(cfg.Brokers, config, cfg.Topic, nil)
+		},
+		func(topic *pubsub.Topic) { _ = topic.Shutdown(context.Background()) },
+	)
 }
 
+// OpenSubscription opens the subscription and gives up after a connect timeout.
+// Use it while the service starts, so a missing broker stops the process.
 func OpenSubscription(logger log.Logger, cfg *service.KafkaConfig) (*pubsub.Subscription, error) {
+	return openSubscription(logger, cfg, connectTimeout)
+}
+
+// ReopenSubscription opens the subscription without a connect timeout.
+// Use it to recover a subscription of a running service.
+func ReopenSubscription(logger log.Logger, cfg *service.KafkaConfig) (*pubsub.Subscription, error) {
+	return openSubscription(logger, cfg, 0)
+}
+
+func openSubscription(logger log.Logger, cfg *service.KafkaConfig, timeout time.Duration) (*pubsub.Subscription, error) {
 	config := kafkapubsub.MinimalConfig()
 	config.Net.TLS.Enable = cfg.TLS
 	config.Version = sarama.V2_8_2_0
@@ -132,7 +169,14 @@ func OpenSubscription(logger log.Logger, cfg *service.KafkaConfig) (*pubsub.Subs
 		Set("topic", log.String(cfg.Topic)).
 		Log("setting up kafka subscription")
 
-	return kafkapubsub.OpenSubscription(cfg.Brokers, config, cfg.Group, []string{cfg.Topic}, &kafkapubsub.SubscriptionOptions{
-		WaitForJoin: 10 * time.Second,
-	})
+	// Read the variable here, so the goroutine in openWithTimeout does not read it later.
+	open := openKafkaSubscription
+	return openWithTimeout("subscription "+cfg.Topic, cfg.Brokers, timeout,
+		func() (*pubsub.Subscription, error) {
+			return open(cfg.Brokers, config, cfg.Group, []string{cfg.Topic}, &kafkapubsub.SubscriptionOptions{
+				WaitForJoin: 10 * time.Second,
+			})
+		},
+		func(sub *pubsub.Subscription) { _ = sub.Shutdown(context.Background()) },
+	)
 }

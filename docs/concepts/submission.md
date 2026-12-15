@@ -73,6 +73,11 @@ The `file` field is the [moov-io/ach JSON representation](https://github.com/moo
 
 #### Notes
 
+A message without a `type`, or with a `type` that ACHGateway does not know, is not queued. ACHGateway writes an error log that names the problem:
+
+- `missing event type`: the `type` field is not in the message. This often means the file fields were sent without the event envelope.
+- `unknown event type "<type>"`: check the spelling of the `type` value.
+
 Kafka topics need to be created outside of ACHGateway. Consider your needs around partitions, retention, and checkpointing when creating topics.
 
 Make sure to understand the implications of enabling/disabling consumer groups with your kafka subscription and multiple instances of ACHGateway.

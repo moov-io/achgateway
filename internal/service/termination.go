@@ -20,6 +20,7 @@
 package service
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"os/signal"
@@ -28,19 +29,36 @@ import (
 	"github.com/moov-io/base/log"
 )
 
+// SignalError is sent to the termination listener when the process receives
+// an operating system signal, such as SIGTERM from `docker stop`.
+type SignalError struct {
+	Signal os.Signal
+}
+
+func (e SignalError) Error() string {
+	return e.Signal.String()
+}
+
 func NewTerminationListener() chan error {
 	errs := make(chan error)
 	go func() {
 		c := make(chan os.Signal, 1)
 		signal.Notify(c, syscall.SIGINT, syscall.SIGTERM)
-		errs <- fmt.Errorf("%s", <-c)
+		errs <- SignalError{Signal: <-c}
 	}()
 
 	return errs
 }
 
+// AwaitTermination waits for a signal or a server error. A normal stop from a
+// signal is logged at info level. Any other error is logged at fatal level.
 func AwaitTermination(logger log.Logger, terminationListener chan error) error {
 	if err := <-terminationListener; err != nil {
+		var sigErr SignalError
+		if errors.As(err, &sigErr) {
+			logger.Info().Logf("received signal %v, shutting down", sigErr.Signal)
+			return fmt.Errorf("terminated by signal: %w", err)
+		}
 		return logger.Fatal().LogErrorf("Terminated: %v", err).Err()
 	}
 	return nil

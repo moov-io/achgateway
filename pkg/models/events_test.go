@@ -150,3 +150,21 @@ func TestFileCancellationResponse_ReasonJSON(t *testing.T) {
 	require.NoError(t, err)
 	require.JSONEq(t, `{"id":"f8","shardKey":"foo","successful":false,"reason":"not_received"}`, string(bs))
 }
+
+func TestRead__MissingType(t *testing.T) {
+	event, err := Read([]byte(`{"id":"foo","shardKey":"bar","file":{}}`))
+	require.Error(t, err)
+	require.Contains(t, err.Error(), "missing event type")
+	require.Contains(t, err.Error(), "QueueACHFile")
+	require.NotNil(t, event)
+	require.Nil(t, event.Event)
+}
+
+func TestRead__UnknownType(t *testing.T) {
+	event, err := Read([]byte(`{"type":"Bogus","event":{}}`))
+	require.Error(t, err)
+	require.Contains(t, err.Error(), `unknown event type "Bogus"`)
+	require.NotNil(t, event)
+	require.Equal(t, "Bogus", event.Type)
+	require.Nil(t, event.Event)
+}

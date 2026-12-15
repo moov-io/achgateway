@@ -22,6 +22,7 @@ package internal
 import (
 	"context"
 	"crypto/tls"
+	"errors"
 	"fmt"
 	"net/http"
 	"time"
@@ -45,6 +46,7 @@ func (env *Environment) RunServers(terminationListener chan error) func() {
 	_, shutdownPublicServer := bootHTTPServer("public", env.PublicRouter, terminationListener, env.Logger, env.Config.Inbound.HTTP)
 
 	return func() {
+		env.Logger.Info().Log("shutting down admin server")
 		env.AdminServer.Shutdown()
 		shutdownPublicServer()
 	}
@@ -69,20 +71,21 @@ func bootHTTPServer(name string, routes *mux.Router, errs chan<- error, logger l
 	go func() {
 		if config.TLS.CertFile != "" && config.TLS.KeyFile != "" {
 			logger.Info().Log(fmt.Sprintf("%s listening on %s for HTTPS", name, config.BindAddress))
-			if err := serve.ListenAndServeTLS(config.TLS.CertFile, config.TLS.KeyFile); err != nil {
+			if err := serve.ListenAndServeTLS(config.TLS.CertFile, config.TLS.KeyFile); err != nil && !errors.Is(err, http.ErrServerClosed) {
 				errs <- logger.Fatal().LogErrorf("problem starting https: %w", err).Err()
 			}
 		} else {
 			logger.Info().Log(fmt.Sprintf("%s listening on %s for HTTP", name, config.BindAddress))
-			if err := serve.ListenAndServe(); err != nil {
+			if err := serve.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
 				errs <- logger.Fatal().LogErrorf("problem starting http: %w", err).Err()
 			}
 		}
 	}()
 
 	shutdownServer := func() {
+		logger.Info().Logf("shutting down %s server", name)
 		if err := serve.Shutdown(context.Background()); err != nil {
-			logger.Fatal().LogErrorf("shutting down: %v", err)
+			logger.Error().LogErrorf("problem shutting down %s server: %v", name, err)
 		}
 	}
 
@@ -100,7 +103,7 @@ func bootAdminServer(errs chan<- error, logger log.Logger, config service.Admin)
 
 	go func() {
 		logger.Info().Log("listening on " + adminServer.BindAddr())
-		if err := adminServer.Listen(); err != nil {
+		if err := adminServer.Listen(); err != nil && !errors.Is(err, http.ErrServerClosed) {
 			errs <- logger.Fatal().LogErrorf("problem starting admin http: %w", err).Err()
 		}
 	}()
