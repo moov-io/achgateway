@@ -44,15 +44,15 @@ func Start(
 		return nil, fmt.Errorf("pipeline: error creating event emitter: %v", err)
 	}
 
-	// register each shard's aggregator
+	// register each shard's aggregator. They are started after the file receiver is
+	// connected, so a failed start (such as Kafka not answering) never stops the
+	// process while a cutoff is running.
 	shardAggregators := make(map[string]*aggregator)
 	for i := range cfg.Sharding.Shards {
 		xfagg, err := newAggregator(logger, eventEmitter, cfg.Sharding.Shards[i], cfg.Upload, cfg.Errors)
 		if err != nil {
 			return nil, fmt.Errorf("problem starting shard=%s: %v", cfg.Sharding.Shards[i].Name, err)
 		}
-
-		go xfagg.Start(ctx)
 
 		shardName := cfg.Sharding.Shards[i].Name
 		shardAggregators[shardName] = xfagg
@@ -67,6 +67,9 @@ func Start(
 	receiver, err := newFileReceiver(logger, cfg, eventEmitter, shardRepository, shardAggregators, fileRepository, httpFiles, transformConfig)
 	if err != nil {
 		return nil, err
+	}
+	for _, xfagg := range shardAggregators {
+		go xfagg.Start(ctx)
 	}
 	go receiver.Start(ctx)
 
