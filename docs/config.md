@@ -328,8 +328,10 @@ The database is optional. Without it, ACHGateway keeps the shard mappings from `
           Encoding: <string> # Example: base64
       # Cleanup removes old directories from the storage directory after the retention
       # period. It checks for the cache entry in uploaded/, not for a successful upload.
-      # It can delete a directory with files that failed to upload. Check the
-      # FileUploaded events before you enable it. See /ops/cleanup/
+      # It can delete a directory with files that failed to upload. Before you
+      # enable it, compare the FileUploaded events with the directories on a
+      # schedule, and keep the cleanup disabled if you cannot recover failed
+      # files before the retention period ends. See /ops/cleanup/
       Cleanup:
         [ Enabled: <boolean> | default = false ]
         RetentionDuration: <duration> # Required when Enabled is true. Example: 24h

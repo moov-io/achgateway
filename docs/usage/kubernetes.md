@@ -20,7 +20,7 @@ Read these points before you deploy:
 
 ## Configuration
 
-This example has no `Database` section, so ACHGateway does not record the accepted files. It does not check that a file ID is new. If a client reuses a shard and file ID before the cutoff, the second file replaces the first queued file. Add a MySQL or Spanner `Database` section for production, or use this example only where file IDs are unique.
+This example has no `Database` section, so ACHGateway does not record the accepted files. It does not check that a file ID is new. If a client reuses a shard and file ID before the cutoff, the second file replaces the first queued file. Add a MySQL or Spanner `Database` section for production, or use this example only where file IDs are unique. A `Database` section skips a file ID that is used again, but it does not find two IDs that give the same queued file name. ACHGateway removes one trailing `.ach` from the file ID when it writes the queued file, and the HTTP API removes one trailing `.ach` before it records the file. Over Kafka, `X` and `X.ach` use the same queued path, and over the HTTP API, `X` and `X.ach.ach` use the same queued path. In both cases the second file replaces the first. Do not use such IDs.
 
 ```yaml
 apiVersion: v1

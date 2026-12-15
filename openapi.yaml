@@ -359,11 +359,9 @@ paths:
               $ref: '#/components/schemas/TriggerRequest'
       responses:
         '200':
-          description: Inbound processing completed successfully. The response body is empty.
+          description: The inbound processing run finished. The response body is empty. A failure for one shard does not change this status. A failure for one shard is logged.
         '400':
-          description: |-
-            Inbound processing failed, or the request method is not PUT.
-            For a failure, the body is a JSON object with an `error` field that holds the message.
+          description: The request method is not PUT. The response body is empty.
 
   /shards/{shardName}/pipeline/{isolatedDirectory}/file-uploaded:
     put:
