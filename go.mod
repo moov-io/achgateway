@@ -16,10 +16,10 @@ require (
 	github.com/jlaffaye/ftp v0.2.4
 	github.com/moby/moby/api v1.57.1
 	github.com/moov-io/ach v1.71.0
-	github.com/moov-io/base v0.69.0
+	github.com/moov-io/base v0.69.1
 	github.com/moov-io/cryptfs v0.13.0
 	github.com/moov-io/go-ftp v0.4.3
-	github.com/moov-io/go-sftp v0.17.3
+	github.com/moov-io/go-sftp v0.17.4
 	github.com/ory/dockertest/v4 v4.0.1
 	github.com/ory/mail/v3 v3.0.0
 	github.com/pkg/errors v0.9.1
@@ -74,7 +74,7 @@ require (
 	cel.dev/expr v0.26.0 // indirect
 	cloud.google.com/go v0.123.0 // indirect
 	cloud.google.com/go/alloydb v1.33.1 // indirect
-	cloud.google.com/go/alloydbconn v1.20.0 // indirect
+	cloud.google.com/go/alloydbconn v1.21.0 // indirect
 	cloud.google.com/go/auth v0.24.7 // indirect
 	cloud.google.com/go/auth/oauth2adapt v0.3.1 // indirect
 	cloud.google.com/go/compute/metadata v0.10.0 // indirect
@@ -135,7 +135,7 @@ require (
 	github.com/google/wire v0.7.0 // indirect
 	github.com/googleapis/enterprise-certificate-proxy v0.3.26 // indirect
 	github.com/googleapis/gax-go/v2 v2.27.1 // indirect
-	github.com/googleapis/go-sql-spanner v1.28.0 // indirect
+	github.com/googleapis/go-sql-spanner v1.29.0 // indirect
 	github.com/gorilla/websocket v1.5.3 // indirect
 	github.com/grpc-ecosystem/grpc-gateway/v2 v2.34.0 // indirect
 	github.com/hashicorp/errwrap v1.1.0 // indirect
@@ -202,7 +202,7 @@ require (
 	golang.org/x/time v0.16.0 // indirect
 	golang.org/x/xerrors v0.0.0-20240903120638-7835f813f4da // indirect
 	google.golang.org/genproto v0.0.0-20261201194521-28d205f37f71 // indirect
-	google.golang.org/genproto/googleapis/api v0.0.0-20261202194610-22e8acf14972 // indirect
+	google.golang.org/genproto/googleapis/api v0.0.0-20261208174415-ec42e8b014cb // indirect
 	google.golang.org/genproto/googleapis/rpc v0.0.0-20261208174415-ec42e8b014cb // indirect
 	google.golang.org/grpc v1.86.0
 	google.golang.org/protobuf v1.36.12 // indirect
