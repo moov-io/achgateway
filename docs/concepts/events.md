@@ -51,4 +51,6 @@ This event alerts to a problem with a file in the queue, such as a structural or
 }
 ```
 
+The `shardKey` of a `FileUploaded` event is the name of the shard that uploaded the file (`SD-bank1-live` in the example), not the `shardKey` that was used to submit the file. ACHGateway stores queued files by shard name, and many shard keys can map to one shard.
+
 `FileUploaded` is emitted independently for every successfully mapped input file after a cutoff. One produce failure does not prevent the remaining events from being sent. When merge/upload reports a partial failure, ACHGateway still emits `FileUploaded` for the inputs that mapped successfully and surfaces both the merge error and any emit errors together.

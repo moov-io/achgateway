@@ -55,9 +55,9 @@ APP_CONFIG=./examples/local/config.yml ./bin/achgateway
 `APP_CONFIG` is merged over `configs/config.default.yml`. An optional `APP_CONFIG_SECRETS` file overrides `APP_CONFIG` (typically for credentials).
 
 ```
-ts=2026-11-16T16:10:06Z msg="Loading APP_CONFIG config file" APP_CONFIG=./examples/local/config.yml app=achgateway level=info version=v0.37.1
-ts=2026-11-16T16:10:06Z msg="public listening on :8484 for HTTP" app=achgateway level=info version=v0.37.1
-ts=2026-11-16T16:10:06Z msg="listening on [::]:9494" app=achgateway level=info version=v0.37.1
+ts=2026-11-16T16:10:06Z msg="Loading APP_CONFIG config file" APP_CONFIG=./examples/local/config.yml app=achgateway level=info version=v0.38.0
+ts=2026-11-16T16:10:06Z msg="public listening on :8484 for HTTP" app=achgateway level=info version=v0.38.0
+ts=2026-11-16T16:10:06Z msg="listening on [::]:9494" app=achgateway level=info version=v0.38.0
 ```
 
 ### Docker (getting-started example)
@@ -70,8 +70,8 @@ $ docker compose up
 ```
 
 ```
-achgateway-1  | ts=2026-11-16T16:10:06Z msg="public listening on :8484 for HTTP" app=achgateway level=info version=v0.37.1
-achgateway-1  | ts=2026-11-16T16:10:06Z msg="listening on [::]:9494" app=achgateway level=info version=v0.37.1
+achgateway-1  | ts=2026-11-16T16:10:06Z msg="public listening on :8484 for HTTP" app=achgateway level=info version=v0.38.0
+achgateway-1  | ts=2026-11-16T16:10:06Z msg="listening on [::]:9494" app=achgateway level=info version=v0.38.0
 ```
 
 ### Submit a file
@@ -95,7 +95,7 @@ $ curl -sS -XPOST "http://localhost:8484/shards/foo/files/f6" --data @./testdata
 ```
 
 ```
-ts=2026-11-16T16:10:06Z msg="accepted ACH file" app=achgateway fileID=f6 level=info shardKey=foo shardName=testing version=v0.37.1
+ts=2026-11-16T16:10:06Z msg="accepted ACH file" app=achgateway fileID=f6 level=info shardKey=foo shardName=testing version=v0.38.0
 ```
 
 The URL uses shard **key** `foo`. `Sharding.Mappings` maps that key to shard **name** `testing` (the `shardName=testing` log field). Cutoff triggers use shard names (`testing`), not keys (`foo`).
@@ -115,8 +115,8 @@ $ curl -sS -XPUT "http://localhost:9494/trigger-cutoff" --data '{"shardNames":["
 ```
 
 ```
-ts=2026-11-16T16:10:07Z msg="starting manual cutoff window processing" app=achgateway level=info shard=testing version=v0.37.1
-ts=2026-11-16T16:10:07Z msg="found *upload.FTPTransferAgent agent" app=achgateway level=info shardName=testing version=v0.37.1
+ts=2026-11-16T16:10:07Z msg="starting manual cutoff window processing" app=achgateway level=info shard=testing version=v0.38.0
+ts=2026-11-16T16:10:07Z msg="found *upload.FTPTransferAgent agent" app=achgateway level=info shardName=testing version=v0.38.0
 ```
 
 With `examples/local/config.yml` and no FTP server, this returns HTTP 400 (`connect: connection refused`). Start the FTP service from `examples/getting-started/`, or follow the [SFTP walkthrough](./docs/usage/sftp.md).
@@ -166,7 +166,7 @@ Twitter [@moov](https://twitter.com/moov)	| You can follow Moov.io's Twitter fee
 
 ## Contributing
 
-Yes please! Please review our [Contributing guide](CONTRIBUTING.md) and [Code of Conduct](https://github.com/moov-io/ach/blob/master/CODE_OF_CONDUCT.md) to get started! Checkout our [issues for first time contributors](https://github.com/moov-io/achgateway/contribute) for something to help out with.
+Yes please! Please review our [Contributing guide](CONTRIBUTING.md) and [Code of Conduct](https://github.com/moov-io/.github/blob/master/.github/CODE_OF_CONDUCT.md) to get started! Checkout our [issues for first time contributors](https://github.com/moov-io/achgateway/contribute) for something to help out with.
 
 This project uses [Go Modules](https://github.com/golang/go/wiki/Modules) and uses Go 1.26 or higher. See [Golang's install instructions](https://golang.org/doc/install) for help setting up Go. You can download the source code and we offer [tagged and released versions](https://github.com/moov-io/achgateway/releases/latest) as well. We highly recommend you use a tagged release for production.
 

@@ -38,6 +38,14 @@ Each shard has a wealth of configuration options, but the major options are:
 
 Refer to the [API endpoints](https://moov-io.github.io/achgateway/api/#tag--Shard-Mapping) for configuring shard mapping.
 
+### Default shard
+
+This section applies when ACHGateway has no database or uses MySQL. With a Spanner database, a `shardKey` that has no mapping is logged as a lookup error and the file is not queued, so map every `shardKey`.
+
+ACHGateway looks up a `shardKey` in the shard mappings. If there is no mapping, it uses the `shardKey` as a shard name. If no shard has that name, ACHGateway sends the file to the shard that is set in `Sharding.Default`.
+
+Each time this happens, ACHGateway writes a warning log: `found no shard named <name>, using default shard <default>`. The warning is on purpose. It shows a `shardKey` that has no mapping, which is often a mistake in the configuration. Add a `Sharding.Mappings` entry for the key to stop the warning. If `Sharding.Default` is not set, or names a shard that does not exist, ACHGateway cannot place the file and logs an error.
+
 ## Filename templates
 
 ACHGateway supports templated naming of ACH files prior to their upload. This is helpful for ODFI's which require specific naming of uploaded files.Templates use Go's [`text/template` syntax](https://golang.org/pkg/text/template/) and are validated when ACHGateway starts or changed via admin endpoints.

@@ -108,7 +108,14 @@ paths:
             example: AE694B55-C103-4FA5-B62E-E4F6F79AD581
       responses:
         '200':
-          description: File accepted successfully without errors.
+          description: |
+            The response is always `200` when ACHGateway handles the request. Read `successful` to see the result.
+            `successful` is `true` when a pending file was canceled, or when an earlier cancel request already recorded the cancellation of this file ID.
+            `successful` is `false` when no pending file was found and no cancellation was recorded before, or when no result arrives within 10 seconds.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FileCancellationResponse'
         '500':
           description: Error canceling the file. Check logs for publishing errors.
 
@@ -304,7 +311,7 @@ paths:
           description: Admin Endpoints
       requestBody:
         description: |
-          List of shards to trigger cutoff processing for. If no shards are specified then all configured shards will be processed.
+          List of shard names to trigger cutoff processing for. At least one shard name is required.
         required: true
         content:
           application/json:
@@ -312,11 +319,25 @@ paths:
               $ref: '#/components/schemas/TriggerRequest'
       responses:
         '200':
-          description: All specified shards have completed cutoff processing successfully.
+          description: All specified shards have completed cutoff processing successfully. The value of each processed shard in `shards` is `null`.
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/TriggerResponse'
+              example:
+                shards:
+                  testing: null
+        '400':
+          description: |
+            A shard returned an error. The error for each shard is in `shards`.
+            When no shard names are given, the response body is empty.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TriggerResponse'
+              example:
+                shards:
+                  testing: "unknown shard testing"
 
   /trigger-inbound:
     put:
@@ -338,11 +359,9 @@ paths:
               $ref: '#/components/schemas/TriggerRequest'
       responses:
         '200':
-          description: All specified shards have completed inbound processing successfully.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/TriggerResponse'
+          description: Inbound processing completed successfully. The response body is empty.
+        '400':
+          description: Inbound processing failed, or the request method is not PUT. For a failure, the body is `{"error": "<message>"}`.
 
   /shards/{shardName}/pipeline/{isolatedDirectory}/file-uploaded:
     put:
@@ -470,12 +489,34 @@ components:
 
     TriggerResponse:
       properties:
-        Shards:
-          description: A map of shards and any errors encountered during processing.
+        shards:
+          description: A map of shards and any errors encountered during processing. The value is `null` when the shard was processed without an error.
           type: object
+          additionalProperties:
+            type: string
+            nullable: true
           example:
             "testing": "ERROR processing shard: hostname not found"
             "SD-live": null
+
+    FileCancellationResponse:
+      description: |
+        The result of a request to cancel a file.
+      properties:
+        id:
+          type: string
+          example: AE694B55-C103-4FA5-B62E-E4F6F79AD581
+        shardKey:
+          type: string
+          example: testing
+        successful:
+          type: boolean
+          description: "`true` when a pending file was canceled, or when the cancellation of this file ID was already recorded."
+          example: true
+        reason:
+          type: string
+          description: Why no pending file was canceled. Omitted when the file was canceled or the reason is not known.
+          enum: [ "not_received", "already_processed" ]
 
     QueueACHFileResponse:
       description: |

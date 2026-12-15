@@ -1,0 +1,40 @@
+# ACH Gateway configuration for examples/sftp/docker-compose.yml.
+# It is the same as config.yml, except for two settings:
+#   - The SFTP host name is "sftp:22", the SFTP container on the Compose network.
+#     "localhost:2222" would point at the ACH Gateway container itself.
+#   - Queued files are stored in /data, which is a Docker volume.
+ACHGateway:
+  Admin:
+    BindAddress: ":9494"
+  Inbound:
+    HTTP:
+      BindAddress: ":8484"
+  Sharding:
+    Shards:
+      - name: "testing"
+        cutoffs:
+          timezone: "America/New_York"
+          windows:
+            - "10:30"
+            - "16:30"
+        uploadAgent: "local-sftp"
+        output:
+          format: "nacha"
+    Mappings:
+      - shardKey: "foo"
+        shardName: "testing"
+    Default: "testing"
+  Upload:
+    agents:
+      - id: "local-sftp"
+        sftp:
+          hostname: "sftp:22"
+          username: "demo"
+          password: "password"
+        paths:
+          inbound: "/inbound/"
+          outbound: "/outbound/"
+          reconciliation: "/reconciliation/"
+          return: "/returned/"
+    merging:
+      directory: "/data/storage/"
