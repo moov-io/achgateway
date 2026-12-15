@@ -21,6 +21,7 @@ package service_test
 
 import (
 	"errors"
+	"syscall"
 	"testing"
 
 	"github.com/moov-io/achgateway/internal/service"
@@ -41,4 +42,31 @@ func TestTermination(t *testing.T) {
 	got := <-err
 	require.Error(t, got)
 	assert.Contains(t, got.Error(), "Terminated: foo")
+}
+
+func TestTermination__Signal(t *testing.T) {
+	buf, logger := log.NewBufferLogger()
+
+	listener := make(chan error, 1)
+	listener <- service.SignalError{Signal: syscall.SIGTERM}
+
+	err := service.AwaitTermination(logger, listener)
+	require.Error(t, err)
+	require.ErrorAs(t, err, &service.SignalError{})
+
+	out := buf.String()
+	assert.Contains(t, out, "received signal terminated, shutting down")
+	assert.Contains(t, out, "level=info")
+	assert.NotContains(t, out, "level=fatal")
+}
+
+func TestTermination__ServerError(t *testing.T) {
+	buf, logger := log.NewBufferLogger()
+
+	listener := make(chan error, 1)
+	listener <- errors.New("problem starting http")
+
+	err := service.AwaitTermination(logger, listener)
+	require.Error(t, err)
+	assert.Contains(t, buf.String(), "level=fatal")
 }

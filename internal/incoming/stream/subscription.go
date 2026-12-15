@@ -34,7 +34,19 @@ type Subscription interface {
 	Shutdown(ctx context.Context) error
 }
 
+// OpenSubscription opens the configured subscription. Kafka connections give up
+// after a connect timeout, so use this while the service starts.
 func OpenSubscription(logger log.Logger, cfg *service.Config) (Subscription, error) {
+	return openSubscription(logger, cfg, kafka.OpenSubscription)
+}
+
+// ReopenSubscription opens the configured subscription again for a running
+// service. Kafka connections do not use a connect timeout.
+func ReopenSubscription(logger log.Logger, cfg *service.Config) (Subscription, error) {
+	return openSubscription(logger, cfg, kafka.ReopenSubscription)
+}
+
+func openSubscription(logger log.Logger, cfg *service.Config, openKafka func(log.Logger, *service.KafkaConfig) (*pubsub.Subscription, error)) (Subscription, error) {
 	if cfg.Inbound.InMem != nil {
 		sub, err := pubsub.OpenSubscription(context.Background(), cfg.Inbound.InMem.URL)
 		if err != nil {
@@ -44,7 +56,7 @@ func OpenSubscription(logger log.Logger, cfg *service.Config) (Subscription, err
 		return sub, nil
 	}
 	if cfg.Inbound.Kafka != nil {
-		sub, err := kafka.OpenSubscription(logger, cfg.Inbound.Kafka)
+		sub, err := openKafka(logger, cfg.Inbound.Kafka)
 		if err != nil {
 			return nil, err
 		}

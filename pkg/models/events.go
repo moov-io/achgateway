@@ -20,6 +20,7 @@ package models
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"reflect"
 	"time"
@@ -123,6 +124,12 @@ func ReadWithOpts(data []byte, opts *ach.ValidateOpts) (*Event, error) {
 	case "FileUploaded":
 		var file FileUploaded
 		event.Event = &file
+
+	default:
+		if eventType.Type == "" {
+			return event, errors.New("missing event type: wrap the message as {\"type\":\"<EventType>\",\"event\":{...}}, for example type QueueACHFile or CancelACHFile")
+		}
+		return event, fmt.Errorf("unknown event type %q", eventType.Type)
 	}
 
 	err = json.Unmarshal(eventType.Event, event.Event)

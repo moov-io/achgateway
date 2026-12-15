@@ -23,7 +23,7 @@ type Kafka struct {
 }
 
 func NewKafka(logger log.Logger, cfg *service.KafkaConfig) (*Kafka, error) {
-	publisher, err := kafka.OpenTopic(logger, cfg)
+	publisher, err := kafka.OpenTopicNoTimeout(logger, cfg)
 	if err != nil {
 		return nil, err
 	}

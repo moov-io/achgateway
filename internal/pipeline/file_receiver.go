@@ -95,14 +95,17 @@ func newFileReceiver(
 		CancellationResponses: make(chan models.FileCancellationResponse, 1000),
 		transformConfig:       transformConfig,
 	}
-	err := fr.reconnect()
+	err := fr.reconnect(stream.OpenSubscription)
 	if err != nil {
 		return nil, err
 	}
 	return fr, nil
 }
 
-func (fr *FileReceiver) reconnect() error {
+// reconnect replaces the stream subscription. Startup uses stream.OpenSubscription,
+// which gives up when the brokers do not answer. Recovery of a running service uses
+// stream.ReopenSubscription, which keeps waiting for the brokers.
+func (fr *FileReceiver) reconnect(open func(log.Logger, *service.Config) (stream.Subscription, error)) error {
 	fr.mu.Lock()
 	defer fr.mu.Unlock()
 
@@ -111,7 +114,7 @@ func (fr *FileReceiver) reconnect() error {
 		fr.streamFiles.Shutdown(context.Background())
 	}
 
-	streamSub, err := stream.OpenSubscription(fr.logger, fr.cfg)
+	streamSub, err := open(fr.logger, fr.cfg)
 	if err != nil {
 		return fmt.Errorf("creating stream subscription: %v", err)
 	}
@@ -143,7 +146,7 @@ func (fr *FileReceiver) Start(ctx context.Context) {
 				// Attempt to reconnect under some conditions
 				if isNetworkError(err) {
 					fr.logger.Info().Log("attempt to reconnect to stream subscription")
-					if err := fr.reconnect(); err != nil {
+					if err := fr.reconnect(stream.ReopenSubscription); err != nil {
 						fr.logger.LogErrorf("unable to reconnect stream subscription: %v", err)
 					}
 				}
@@ -300,7 +303,7 @@ func (fr *FileReceiver) processMessage(ctx context.Context, msg *pubsub.Message)
 		return nil
 	}
 	if readErr != nil {
-		logger.Error().LogErrorf("unable to read %s event: %v", event.Type, readErr)
+		logger.Error().LogErrorf("unable to read event with type %q: %v", event.Type, readErr)
 	}
 
 	var file *incoming.ACHFile
