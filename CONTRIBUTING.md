@@ -10,7 +10,7 @@ Stability is the hallmark of any good software. If you find an edge case that is
 
 Have a use case that we don't handle; or handle well! Start the discussion on our Google Group or open a GitHub Issue. We want to make the project meet the needs of the community and keeps you using our code.
 
-Please review our [Code of Conduct](https://github.com/moov-io/ach/blob/master/CODE_OF_CONDUCT.md) to ensure you agree with the values of this project.
+Please review our [Code of Conduct](https://github.com/moov-io/.github/blob/master/.github/CODE_OF_CONDUCT.md) to ensure you agree with the values of this project.
 
 We use GitHub to manage reviews of pull requests.
 

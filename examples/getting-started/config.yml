@@ -26,8 +26,11 @@ ACHGateway:
       ShardNames:
         - "testing"
       Storage:
-        Directory: "./storage/"
+        Directory: "/data/odfi/"
         CleanupLocalDirectory: true
+        # Keep the files on the FTP server. When this is false, the inbound job
+        # deletes each file it downloads from testdata/ftp-server/ on your computer.
+        KeepRemoteFiles: true
   Events:
     Stream:
       Kafka:
@@ -66,7 +69,7 @@ ACHGateway:
           reconciliation: "/reconciliation/"
           return: "/returned/"
     merging:
-      directory: "./storage/"
+      directory: "/data/storage/"
       cleanup:
         enabled: false              # Set to true to enable automatic cleanup
         retentionDuration: "24h"    # Keep files for 24 hours after processing

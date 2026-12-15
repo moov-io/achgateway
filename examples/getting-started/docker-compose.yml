@@ -1,4 +1,9 @@
-version: '3.7'
+# Getting started with ACH Gateway, FTP and Kafka. From this directory:
+#   docker compose up
+#
+# Queued files are written under /data (see config.yml). The achgateway-data
+# volume keeps them when the container is recreated. Keep this volume, or queued
+# files are lost.
 
 services:
   achgateway:
@@ -10,6 +15,7 @@ services:
       - intranet
     volumes:
       - "./:/conf/"
+      - "achgateway-data:/data"
     environment:
       APP_CONFIG: "/conf/config.yml"
     depends_on:
@@ -19,7 +25,7 @@ services:
         condition: service_healthy
 
   ftp:
-    image: moov/fsftp:v0.2.0
+    image: moov/fsftp:v0.2.2
     ports:
       - "2121:2121"
       - "30000-30009:30000-30009"
@@ -35,7 +41,7 @@ services:
       - "-passive-ports=30000-30009"
 
   kafka1:
-    image: docker.redpanda.com/redpandadata/redpanda:v23.3.21
+    image: docker.redpanda.com/redpandadata/redpanda:v26.3.2
     container_name: kafka1
     healthcheck: { test: curl -f localhost:9644/v1/status/ready, interval: 1s, start_period: 30s }
     networks:
@@ -62,3 +68,6 @@ services:
 
 networks:
   intranet: {}
+
+volumes:
+  achgateway-data: {}

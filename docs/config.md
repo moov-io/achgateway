@@ -44,16 +44,26 @@ ACHGateway:
       TLSClientCerts:
         - CertFilePath: <string>
           KeyFilePath: <string>
-    SQLite:
-      Path: <string>
+    Spanner:
+      Project: <string>
+      Instance: <string>
+      [ DisableCleanStatements: <boolean> | default = false ]
     DatabaseName: <string>
 ```
+
+The database is optional. Without it, ACHGateway keeps the shard mappings from `Sharding.Mappings` in memory and does not store file records. In this mode the cancel response has no `reason`. Set either `MySQL` or `Spanner`. The [migrations](https://github.com/moov-io/achgateway/tree/master/migrations) exist for MySQL and Spanner only. The config loader also accepts a `Postgres` section from [moov-io/base](https://github.com/moov-io/base/tree/master/database), but ACHGateway does not open it and has no Postgres migrations.
 
 ### Inbound
 ```yaml
   Inbound:
     HTTP:
       BindAddress: <string> # Example :8484
+      TLS:
+        [ CertFile: <filename> ]
+        [ KeyFile: <filename> ]
+      # Limits the size of a submitted file in bytes. Zero means no limit.
+      # ACHGateway cuts off a larger body at this size, and the file then fails to parse.
+      [ MaxBodyBytes: <number> | default = 0 ]
       Transform:
         Encoding:
           [ Base64: <boolean> | default = false ]
@@ -61,6 +71,11 @@ ACHGateway:
         Encryption:
           AES:
             [ Key: <string> | default = "" ]
+    # InMem is for tests only. Do not use it in a deployment.
+    # The HTTP API already uses an in-memory topic, "mem://achgateway", inside the process.
+    # Any other URL fails at startup: no topic "<name>" has been created.
+    # The URL "mem://achgateway" adds a second subscription to the HTTP topic, so
+    # ACHGateway handles every submitted or canceled file twice.
     InMem:
       [ URL: <string> ]
     Kafka:
@@ -88,7 +103,7 @@ ACHGateway:
             [ Key: <string> | default = "" ]
       Consumer: {}
       Producer:
-        [ MaxMessageBytes: <number> | default = 1000000 ]
+        [ MaxMessageBytes: <number> | default = 1048576 ]
     ODFI:
       Audit:
         ID: <string>
@@ -133,21 +148,16 @@ ACHGateway:
           [ PathMatcher: <string> | default = "" ]
         Validation:
           # See moov-io/ach's ValidateOpts for the full list of options
-      Publishing:
-        Kafka:
-          Brokers:
-            - <string>
-          Key: <string>
-          Secret: <string>
-          Topic: <string>
-          [ TLS: <boolean> | default = false ]
-          [ AutoCommit: <boolean> | default = false ]
       Interval: <duration>
       ShardNames:
         - <string>
       Storage:
-        Directory: <string>
+        [ Directory: <string> | default = "storage" ]
         [ CleanupLocalDirectory: <boolean> | default = false]
+        # When false, ACHGateway deletes each downloaded file from the remote server
+        # after the processing pass finishes without error. This also deletes a file
+        # that no processor handles. To keep the files, set this to true. If
+        # CleanupLocalDirectory is true and Audit is not configured, no copy remains.
         [ KeepRemoteFiles: <boolean> | default = false]
         [ RemoveZeroByteFiles: <boolean> | default = false]
 ```
@@ -156,7 +166,11 @@ ACHGateway:
 ```yaml
   Events:
     Stream:
-      Kafka
+      # InMem is for tests only. Events go to an in-memory topic inside the process
+      # and nothing outside of the process receives them.
+      InMem:
+        [ URL: <string> ]
+      Kafka:
         Brokers:
           - <string>
         Key: <string>
@@ -173,6 +187,14 @@ ACHGateway:
             [ SessionName: <string> | default = "" ]
     Webhook:
       [ Endpoint: <string> | default = "" ]
+    # Transform encodes or encrypts each event. It has the same fields as Inbound.HTTP.Transform.
+    Transform:
+      Encoding:
+        [ Base64: <boolean> | default = false ]
+        [ Compress: <boolean> | default = false ]
+      Encryption:
+        AES:
+          [ Key: <string> | default = "" ]
 ```
 
 > TIP: Set `SARAMA_DEBUG_LOGGING=yes` to enable debug logging for the IBM/sarama (kafka) library.
@@ -272,6 +294,8 @@ ACHGateway:
         # Try lowering this on "failed to send packet header: EOF" errors.
         [ MaxPacketSize: <number> | default = 20480 ]
         [ SkipDirectoryCreation: <boolean> | default = false ]
+        # Some SFTP servers need uploaded files to be left alone.
+        [ SkipChmodAfterUpload: <boolean> | default = false ]
       Paths:
         # These paths point to directories on the remote FTP/SFTP server.
         # It is recommended to use absolute paths (e.g. /home/user/outbound/)
@@ -289,13 +313,29 @@ ACHGateway:
           - <string>
       AllowedIPs: <string>
     Merging:
+      # Directory is the local directory for the files that wait for a cutoff. It is used
+      # when Storage.Filesystem.Directory is not set. When neither is set, ACHGateway uses
+      # "storage" in its working directory.
+      # In a container, put this directory on a volume (for example /data/storage/).
+      # Files that are in a directory inside the container are lost when it is recreated.
+      [ Directory: <string> | default = "storage" ]
       Storage:
         Filesystem:
-          [ Directory: <strong> | default = "" ]
+          [ Directory: <string> | default = "" ] # Overrides Merging.Directory
         Encryption:
           AES:
             [ Base64Key: <string> | default = "" ]
           Encoding: <string> # Example: base64
+      # Cleanup removes old directories from the storage directory after the retention
+      # period. It checks for the cache entry in uploaded/, not for a successful upload.
+      # It can delete a directory with files that failed to upload. Before you
+      # enable it, compare the FileUploaded events with the directories on a
+      # schedule, and keep the cleanup disabled if you cannot recover failed
+      # files before the retention period ends. See /ops/cleanup/
+      Cleanup:
+        [ Enabled: <boolean> | default = false ]
+        RetentionDuration: <duration> # Required when Enabled is true. Example: 24h
+        CheckInterval: <duration>     # Required when Enabled is true. Must not be longer than RetentionDuration.
     Retry:
       Interval: <duration>
       MaxRetries: <integer>

@@ -1,7 +1,9 @@
 # Local ACH Gateway configuration that uploads over SFTP.
-# Pair with examples/sftp/docker-compose.yml (atmoz/sftp) or any SFTP server
-# listening on localhost:2222 with user demo / password password and
+# Use it when ACH Gateway runs on your computer, not in Docker. Start an SFTP server
+# (for example `docker compose up sftp` in examples/sftp/) that listens on
+# localhost:2222 with user demo / password password and
 # inbound, outbound, reconciliation, and returned directories.
+# If ACH Gateway runs in Docker Compose, use config.docker.yml instead.
 #
 #   APP_CONFIG=./examples/sftp/config.yml go run ./cmd/achgateway
 ACHGateway:

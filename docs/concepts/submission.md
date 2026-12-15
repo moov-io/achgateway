@@ -54,17 +54,22 @@ A successful HTTP response is JSON and includes the predicted next automated cut
 
 ACHGateway can accept files over a "stream" implementation supported by `gocloud.dev/pubsub`. The most common implementation is Kafka and the event format is JSON described by the [`models` package provided with ACHGateway](https://pkg.go.dev/github.com/moov-io/achgateway/pkg/models).
 
-Submit `QueueACHFile` events:
+Every message on the stream must be wrapped in an event envelope with a `type` and an `event`. Submit a `QueueACHFile` event:
 
 ```
 {
-  "id": "uuid",
-  "shardKey": "uuid",
-  "file": {
-    ...
+  "type": "QueueACHFile",
+  "event": {
+    "id": "uuid",
+    "shardKey": "uuid",
+    "file": {
+      ...
+    }
   }
 }
 ```
+
+The `file` field is the [moov-io/ach JSON representation](https://github.com/moov-io/ach/blob/master/test/testdata/ppd-valid.json) of the file.
 
 #### Notes
 
@@ -101,14 +106,29 @@ Make an HTTP request to cancel the file. This request can be made before the fil
 DELETE /shards/{shardKey}/files/{fileID}
 ```
 
-### Stream
+The response is JSON. `successful` is `true` when ACHGateway canceled a pending file. It is `false` when no pending file was found, or when no result arrives within 10 seconds. The `reason` field is described in the Stream section below.
 
-Publish a [`CancelACHFile`](https://pkg.go.dev/github.com/moov-io/achgateway/pkg/models#CancelACHFile) event to cancel a submitted file. The canceling can arrive before the `QueueACHFile` event and will still cancel the file.
+The first cancel request for a file ID that ACHGateway does not know returns `200` with `"successful": false`. ACHGateway still records the cancellation, so a second request for the same ID returns `"successful": true`. If a file with the same ID is submitted to the same shard before the next cutoff of that shard, it is canceled and is not uploaded.
 
 ```
 {
   "id": "uuid",
-  "shardKey": "uuid"
+  "shardKey": "uuid",
+  "successful": true
+}
+```
+
+### Stream
+
+Publish a [`CancelACHFile`](https://pkg.go.dev/github.com/moov-io/achgateway/pkg/models#CancelACHFile) event to cancel a submitted file. The canceling can arrive before the `QueueACHFile` event and will still cancel the file. Use the same event envelope as for `QueueACHFile`:
+
+```
+{
+  "type": "CancelACHFile",
+  "event": {
+    "id": "uuid",
+    "shardKey": "uuid"
+  }
 }
 ```
 

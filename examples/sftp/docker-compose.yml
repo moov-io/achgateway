@@ -1,11 +1,16 @@
-version: '3.7'
-
 # SFTP walkthrough (no Kafka). From this directory:
 #   docker compose up
 # Then from the repository root:
 #   curl -XPOST "http://localhost:8484/shards/foo/files/f6" --data @./testdata/ppd-debit.ach
 #   curl -XPUT "http://localhost:9494/trigger-cutoff" --data '{"shardNames":["testing"]}'
 # Uploaded files appear in testdata/sftp-server/outbound/ (mounted into the SFTP container).
+#
+# config.docker.yml uses the host name "sftp" and port 22 because ACH Gateway
+# connects to the SFTP container over the Compose network. The published port
+# 2222 is only for clients on your computer.
+#
+# Queued files are written under /data. The achgateway-data volume keeps them
+# when the container is recreated. Keep this volume, or queued files are lost.
 
 services:
   achgateway:
@@ -14,7 +19,8 @@ services:
       - "8484:8484"
       - "9494:9494"
     volumes:
-      - "./:/conf/"
+      - "./config.docker.yml:/conf/config.yml:ro"
+      - "achgateway-data:/data"
     environment:
       APP_CONFIG: "/conf/config.yml"
     depends_on:
@@ -28,3 +34,6 @@ services:
       - "../../testdata/sftp-server:/home/demo"
     command:
       - "demo:password:::inbound,outbound,reconciliation,returned"
+
+volumes:
+  achgateway-data: {}
