@@ -14,6 +14,12 @@ import (
 	"gocloud.dev/pubsub/kafkapubsub"
 )
 
+// These variables let tests replace the functions that connect to Kafka.
+var (
+	openKafkaTopic        = kafkapubsub.OpenTopic
+	openKafkaSubscription = kafkapubsub.OpenSubscription
+)
+
 type MSKAccessTokenProvider struct {
 	Region      string
 	Profile     string
@@ -95,9 +101,11 @@ func openTopic(logger log.Logger, cfg *service.KafkaConfig, timeout time.Duratio
 		Set("topic", log.String(cfg.Topic)).
 		Log("opening kafka topic")
 
+	// Read the variable here, so the goroutine in openWithTimeout does not read it later.
+	open := openKafkaTopic
 	return openWithTimeout("topic "+cfg.Topic, cfg.Brokers, timeout,
 		func() (*pubsub.Topic, error) {
-			return kafkapubsub.OpenTopic(cfg.Brokers, config, cfg.Topic, nil)
+			return open(cfg.Brokers, config, cfg.Topic, nil)
 		},
 		func(topic *pubsub.Topic) { _ = topic.Shutdown(context.Background()) },
 	)
@@ -161,9 +169,11 @@ func openSubscription(logger log.Logger, cfg *service.KafkaConfig, timeout time.
 		Set("topic", log.String(cfg.Topic)).
 		Log("setting up kafka subscription")
 
+	// Read the variable here, so the goroutine in openWithTimeout does not read it later.
+	open := openKafkaSubscription
 	return openWithTimeout("subscription "+cfg.Topic, cfg.Brokers, timeout,
 		func() (*pubsub.Subscription, error) {
-			return kafkapubsub.OpenSubscription(cfg.Brokers, config, cfg.Group, []string{cfg.Topic}, &kafkapubsub.SubscriptionOptions{
+			return open(cfg.Brokers, config, cfg.Group, []string{cfg.Topic}, &kafkapubsub.SubscriptionOptions{
 				WaitForJoin: 10 * time.Second,
 			})
 		},

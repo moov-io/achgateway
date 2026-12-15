@@ -18,8 +18,7 @@
 package kafka
 
 import (
-	"context"
-	"net"
+	"errors"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -27,6 +26,10 @@ import (
 
 	"github.com/moov-io/achgateway/internal/service"
 	"github.com/moov-io/base/log"
+
+	"github.com/IBM/sarama"
+	"gocloud.dev/pubsub"
+	"gocloud.dev/pubsub/kafkapubsub"
 
 	"github.com/stretchr/testify/require"
 )
@@ -76,90 +79,71 @@ func TestOpenWithTimeout(t *testing.T) {
 	})
 }
 
-// silentBroker accepts TCP connections and never answers them.
-func silentBroker(t *testing.T) string {
-	t.Helper()
-
-	ln, err := net.Listen("tcp", "127.0.0.1:0")
-	require.NoError(t, err)
-	t.Cleanup(func() { ln.Close() })
-
-	var mu sync.Mutex
-	var conns []net.Conn
-	t.Cleanup(func() {
-		mu.Lock()
-		defer mu.Unlock()
-		for _, conn := range conns {
-			conn.Close()
-		}
-	})
-
-	go func() {
-		for {
-			conn, err := ln.Accept()
-			if err != nil {
-				return
-			}
-			mu.Lock()
-			conns = append(conns, conn)
-			mu.Unlock()
-		}
-	}()
-	return ln.Addr().String()
-}
-
-func TestOpen__BrokerDoesNotAnswer(t *testing.T) {
+func TestOpen__ConnectTimeout(t *testing.T) {
 	prev := connectTimeout
-	connectTimeout = 500 * time.Millisecond
+	connectTimeout = 200 * time.Millisecond
 	t.Cleanup(func() { connectTimeout = prev })
 
+	// The fake brokers do not answer until the test releases them.
+	release := make(chan struct{})
+	var releaseOnce sync.Once
+	releaseAll := func() { releaseOnce.Do(func() { close(release) }) }
+	t.Cleanup(releaseAll)
+
+	prevTopic, prevSub := openKafkaTopic, openKafkaSubscription
+	t.Cleanup(func() { openKafkaTopic, openKafkaSubscription = prevTopic, prevSub })
+	openKafkaTopic = func([]string, *sarama.Config, string, *kafkapubsub.TopicOptions) (*pubsub.Topic, error) {
+		<-release
+		return nil, errors.New("topic released")
+	}
+	openKafkaSubscription = func([]string, *sarama.Config, string, []string, *kafkapubsub.SubscriptionOptions) (*pubsub.Subscription, error) {
+		<-release
+		return nil, errors.New("subscription released")
+	}
+
 	cfg := &service.KafkaConfig{
-		Brokers: []string{silentBroker(t)},
+		Brokers: []string{"kafka1:9092"},
 		Group:   "group",
 		Topic:   "topic",
 	}
 
+	// Calls for the start of the service give up after the connect timeout.
 	start := time.Now()
 	topic, err := OpenTopic(log.NewNopLogger(), cfg)
-	require.Error(t, err)
 	require.Nil(t, topic)
-	require.Contains(t, err.Error(), "timed out")
-	require.Less(t, time.Since(start), 10*time.Second)
+	require.ErrorContains(t, err, "timed out")
+	require.ErrorContains(t, err, "kafka1:9092")
+	require.Less(t, time.Since(start), 5*time.Second)
 
 	start = time.Now()
 	sub, err := OpenSubscription(log.NewNopLogger(), cfg)
-	require.Error(t, err)
 	require.Nil(t, sub)
-	require.Contains(t, err.Error(), "timed out")
-	require.Less(t, time.Since(start), 10*time.Second)
+	require.ErrorContains(t, err, "timed out")
+	require.Less(t, time.Since(start), 5*time.Second)
 
-	// OpenTopicNoTimeout is for a running service, so it has no connect timeout.
-	noTimeout := make(chan error, 1)
+	// Calls for a running service have no connect timeout, so they keep waiting.
+	noTimeout := make(chan error, 2)
 	go func() {
-		topic, err := OpenTopicNoTimeout(log.NewNopLogger(), cfg)
-		if topic != nil {
-			_ = topic.Shutdown(context.Background())
-		}
+		_, err := OpenTopicNoTimeout(log.NewNopLogger(), cfg)
+		noTimeout <- err
+	}()
+	go func() {
+		_, err := ReopenSubscription(log.NewNopLogger(), cfg)
 		noTimeout <- err
 	}()
 	select {
 	case err := <-noTimeout:
-		t.Fatalf("OpenTopicNoTimeout returned early: %v", err)
-	case <-time.After(1500 * time.Millisecond):
+		t.Fatalf("a call without a timeout returned early: %v", err)
+	case <-time.After(4 * connectTimeout):
 	}
 
-	// ReopenSubscription is for a running service, so it has no connect timeout.
-	reopened := make(chan error, 1)
-	go func() {
-		sub, err := ReopenSubscription(log.NewNopLogger(), cfg)
-		if sub != nil {
-			_ = sub.Shutdown(context.Background())
+	releaseAll()
+	for i := 0; i < 2; i++ {
+		select {
+		case err := <-noTimeout:
+			require.ErrorContains(t, err, "released")
+		case <-time.After(5 * time.Second):
+			t.Fatal("a call without a timeout did not return after the release")
 		}
-		reopened <- err
-	}()
-	select {
-	case err := <-reopened:
-		t.Fatalf("ReopenSubscription returned early: %v", err)
-	case <-time.After(1500 * time.Millisecond):
 	}
 }
