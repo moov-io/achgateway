@@ -646,9 +646,11 @@ func TestProcessMessage_AutoCommitDoesNotAckTwice(t *testing.T) {
 	fr.cfg.Inbound.Kafka = &service.KafkaConfig{AutoCommit: true}
 
 	msg := receiveTestMessage(t, []byte(`{"type":"Bogus","event":{}}`))
+	var err error
 	require.NotPanics(t, func() {
-		_ = fr.processMessage(context.Background(), msg)
+		err = fr.processMessage(context.Background(), msg)
 	})
+	require.Error(t, err)
 	require.True(t, messageAcked(msg))
 }
 
