@@ -570,13 +570,18 @@ func TestProcessMessage_AcksRejectedMessages(t *testing.T) {
 		fr := testFileReceiver(t)
 
 		msg := receiveTestMessage(t, []byte(body))
-		_ = fr.processMessage(context.Background(), msg)
+		err := fr.processMessage(context.Background(), msg)
+		if name == "not json" {
+			require.NoError(t, err, name)
+		} else {
+			require.Error(t, err, name)
+		}
 
 		require.True(t, messageAcked(msg), "%s: rejected message was not acknowledged", name)
 	}
 }
 
-func TestProcessMessage_AcksInvalidQueueFile(t *testing.T) {
+func TestProcessMessage_KeepsInvalidQueueFileMessage(t *testing.T) {
 	fr := testFileReceiver(t)
 
 	bs := invalidQueueFileBody(t)
@@ -585,7 +590,7 @@ func TestProcessMessage_AcksInvalidQueueFile(t *testing.T) {
 	err := fr.processMessage(context.Background(), msg)
 	require.Error(t, err)
 
-	require.True(t, messageAcked(msg), "invalid file message was not acknowledged")
+	require.False(t, messageAcked(msg), "invalid file message was acknowledged")
 }
 
 func TestProcessMessage_KeepsMessageWhenInvalidQueueFileEventFails(t *testing.T) {
@@ -619,25 +624,18 @@ func invalidQueueFileBody(t *testing.T) []byte {
 }
 
 func TestProcessMessage_AcksMoreRejectedMessages(t *testing.T) {
-	validFile, err := ach.ReadFile(filepath.Join("..", "..", "testdata", "ppd-debit.ach"))
-	require.NoError(t, err)
-
-	missingIDs, err := compliance.Protect(nil, models.Event{
-		Event: models.QueueACHFile{File: validFile},
-	})
-	require.NoError(t, err)
-
 	cases := map[string][]byte{
-		"known but unhandled event type": []byte(`{"type":"IncomingFile","event":{}}`),
-		"cancel without ids":             []byte(`{"type":"CancelACHFile","event":{}}`),
-		"cancel with unreadable body":    []byte(`{"type":"CancelACHFile","event":"oops"}`),
-		"queue file without ids":         missingIDs,
+		"known but unhandled event type":  []byte(`{"type":"IncomingFile","event":{}}`),
+		"cancel without ids":              []byte(`{"type":"CancelACHFile","event":{}}`),
+		"cancel with unreadable body":     []byte(`{"type":"CancelACHFile","event":"oops"}`),
+		"cancel with wrong shardKey type": []byte(`{"type":"CancelACHFile","event":{"id":"f1","shardKey":123}}`),
 	}
 	for name, body := range cases {
 		fr := testFileReceiver(t)
 
 		msg := receiveTestMessage(t, body)
-		_ = fr.processMessage(context.Background(), msg)
+		err := fr.processMessage(context.Background(), msg)
+		require.Error(t, err, name)
 
 		require.True(t, messageAcked(msg), "%s: rejected message was not acknowledged", name)
 	}

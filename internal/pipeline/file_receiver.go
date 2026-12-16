@@ -332,9 +332,9 @@ func (fr *FileReceiver) processMessage(ctx context.Context, msg *pubsub.Message)
 	case *models.CancelACHFile:
 		err = fr.cancelACHFile(ctx, evt)
 		if err != nil {
-			// A message that cannot be read, or that has no fileID or shardKey,
-			// fails again on every later delivery.
-			if readErr != nil || errors.Is(err, errMissingIDs) {
+			// A message with no fileID or shardKey fails again on every later delivery.
+			// cancelACHFile returns errMissingIDs before it changes any state.
+			if errors.Is(err, errMissingIDs) {
 				ackRejected()
 			}
 			return logger.With(log.Fields{
@@ -358,7 +358,9 @@ func (fr *FileReceiver) processMessage(ctx context.Context, msg *pubsub.Message)
 			if producerErr != nil {
 				return logger.LogErrorf("problem producing InvalidQueueFile: %w", producerErr).Err()
 			}
-			ackRejected()
+			// The message stays unacknowledged. The webhook emitter logs a failed
+			// delivery and returns nil, so a nil error does not show that the
+			// InvalidQueueFile event was delivered.
 			return readErr
 		} else {
 			// Process the event like normal
@@ -368,11 +370,7 @@ func (fr *FileReceiver) processMessage(ctx context.Context, msg *pubsub.Message)
 				if producerErr != nil {
 					return logger.LogErrorf("problem producing InvalidQueueFile after processing file: %w", producerErr).Err()
 				}
-				// A file without a fileID or shardKey fails again on every later delivery.
-				// Other processing errors can be temporary, so those messages stay unacknowledged.
-				if errors.Is(err, errMissingIDs) {
-					ackRejected()
-				}
+				// Processing errors stay unacknowledged, as before.
 				return err
 			}
 
