@@ -529,3 +529,153 @@ func TestCancelACHFile_MissingIDsEmitNothing(t *testing.T) {
 		})
 	}
 }
+
+// receiveTestMessage sends body to an in-memory subscription and returns the
+// received message.
+func receiveTestMessage(t *testing.T, body []byte) *pubsub.Message {
+	t.Helper()
+
+	pub, sub := streamtest.InmemStream(t)
+	require.NoError(t, pub.Send(context.Background(), &pubsub.Message{Body: body}))
+
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+
+	msg, err := sub.Receive(ctx)
+	require.NoError(t, err)
+	return msg
+}
+
+// messageAcked reports if the message was acknowledged. gocloud.dev does not
+// export this state, but it panics when Ack is called twice. So a panic shows
+// that the message was acknowledged before. This call acknowledges a message
+// that was not acknowledged before.
+func messageAcked(msg *pubsub.Message) (acked bool) {
+	defer func() {
+		if recover() != nil {
+			acked = true
+		}
+	}()
+	msg.Ack()
+	return false
+}
+
+func TestProcessMessage_AcksRejectedMessages(t *testing.T) {
+	cases := map[string]string{
+		"missing event type": `{"id":"f1","shardKey":"testing"}`,
+		"unknown event type": `{"type":"Bogus","event":{"id":"f1","shardKey":"testing"}}`,
+		"not json":           `this is not json`,
+	}
+	for name, body := range cases {
+		fr := testFileReceiver(t)
+
+		msg := receiveTestMessage(t, []byte(body))
+		err := fr.processMessage(context.Background(), msg)
+		if name == "not json" {
+			require.NoError(t, err, name)
+		} else {
+			require.Error(t, err, name)
+		}
+
+		require.True(t, messageAcked(msg), "%s: rejected message was not acknowledged", name)
+	}
+}
+
+func TestProcessMessage_KeepsInvalidQueueFileMessage(t *testing.T) {
+	fr := testFileReceiver(t)
+
+	bs := invalidQueueFileBody(t)
+
+	msg := receiveTestMessage(t, bs)
+	err := fr.processMessage(context.Background(), msg)
+	require.Error(t, err)
+
+	require.False(t, messageAcked(msg), "invalid file message was acknowledged")
+}
+
+func TestProcessMessage_KeepsMessageWhenInvalidQueueFileEventFails(t *testing.T) {
+	fr := testFileReceiver(t)
+	fr.eventEmitter = &failingEmitter{err: errors.New("event emitter failed")}
+
+	bs := invalidQueueFileBody(t)
+
+	msg := receiveTestMessage(t, bs)
+	err := fr.processMessage(context.Background(), msg)
+	require.ErrorContains(t, err, "problem producing InvalidQueueFile")
+
+	require.False(t, messageAcked(msg), "message was acknowledged before the InvalidQueueFile event was sent")
+}
+
+func invalidQueueFileBody(t *testing.T) []byte {
+	t.Helper()
+
+	file, err := ach.ReadFile(filepath.Join("..", "incoming", "odfi", "testdata", "return-no-batch-controls.ach"))
+	require.ErrorContains(t, err, ach.ErrFileHeader.Error())
+
+	bs, err := compliance.Protect(nil, models.Event{
+		Event: models.QueueACHFile{
+			FileID:   base.ID(),
+			ShardKey: "testing",
+			File:     file,
+		},
+	})
+	require.NoError(t, err)
+	return bs
+}
+
+func TestProcessMessage_AcksMoreRejectedMessages(t *testing.T) {
+	cases := map[string][]byte{
+		"known but unhandled event type":  []byte(`{"type":"IncomingFile","event":{}}`),
+		"cancel without ids":              []byte(`{"type":"CancelACHFile","event":{}}`),
+		"cancel with unreadable body":     []byte(`{"type":"CancelACHFile","event":"oops"}`),
+		"cancel with wrong shardKey type": []byte(`{"type":"CancelACHFile","event":{"id":"f1","shardKey":123}}`),
+	}
+	for name, body := range cases {
+		fr := testFileReceiver(t)
+
+		msg := receiveTestMessage(t, body)
+		err := fr.processMessage(context.Background(), msg)
+		require.Error(t, err, name)
+
+		require.True(t, messageAcked(msg), "%s: rejected message was not acknowledged", name)
+	}
+}
+
+func TestProcessMessage_AutoCommitDoesNotAckTwice(t *testing.T) {
+	fr := testFileReceiver(t)
+	fr.cfg.Inbound.Kafka = &service.KafkaConfig{AutoCommit: true}
+
+	msg := receiveTestMessage(t, []byte(`{"type":"Bogus","event":{}}`))
+	var err error
+	require.NotPanics(t, func() {
+		err = fr.processMessage(context.Background(), msg)
+	})
+	require.Error(t, err)
+	require.True(t, messageAcked(msg))
+}
+
+func TestProcessMessage_KeepsMessageAfterTemporaryProcessingError(t *testing.T) {
+	fr := testFileReceiver(t)
+
+	m, ok := fr.shardAggregators["testing"].merger.(*filesystemMerging)
+	require.True(t, ok)
+	m.storage = &storage.MockStorage{WriteFileErr: errors.New("bad thing")}
+
+	file, err := ach.ReadFile(filepath.Join("..", "..", "testdata", "ppd-debit.ach"))
+	require.NoError(t, err)
+
+	bs, err := compliance.Protect(nil, models.Event{
+		Event: models.QueueACHFile{
+			FileID:   base.ID(),
+			ShardKey: "testing",
+			File:     file,
+		},
+	})
+	require.NoError(t, err)
+
+	msg := receiveTestMessage(t, bs)
+	err = fr.processMessage(context.Background(), msg)
+	require.Error(t, err)
+
+	require.False(t, messageAcked(msg), "message with a temporary processing error was acknowledged")
+}

@@ -8,7 +8,9 @@ RUN apt-get update && apt-get upgrade -y && apt-get install -y make gcc g++ ca-c
 
 COPY . .
 
-RUN VERSION=${VERSION} make build
+# Create the vendor directory in the image, so `docker build .` works on a
+# clean checkout. The vendor directory is not in the repository.
+RUN go mod vendor && VERSION=${VERSION} make build
 
 FROM debian:stable-slim AS runtime
 LABEL maintainer="Moov <oss@moov.io>"
