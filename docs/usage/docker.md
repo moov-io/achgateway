@@ -20,8 +20,8 @@ $ docker compose up
 ```
 
 ```
-achgateway-1  | ts=2026-11-16T16:10:06Z msg="public listening on :8484 for HTTP" app=achgateway level=info version=v0.38.0
-achgateway-1  | ts=2026-11-16T16:10:06Z msg="listening on [::]:9494" app=achgateway level=info version=v0.38.0
+achgateway-1  | ts=2026-11-16T16:10:06Z msg="public listening on :8484 for HTTP" app=achgateway level=info version=v0.39.0
+achgateway-1  | ts=2026-11-16T16:10:06Z msg="listening on [::]:9494" app=achgateway level=info version=v0.39.0
 ```
 
 The admin port (`:9494`) has no authentication. Do not expose it publicly.
@@ -72,7 +72,7 @@ Keep the volume for as long as files can be in the queue. Without the volume, a 
 
 - Files that were accepted before the signal are on disk in the storage directory. If the storage directory is on a volume, the files stay in the queue after the next start and are uploaded at the next cutoff.
 - An HTTP request that is longer than the stop timeout is cut off when Docker sends `SIGKILL`. Do not send the request again to recover it: the files of the first request were moved to a new directory before the upload, so the second request can return `200` without the upload of those files. Check the `FileUploaded` events and the upload agent's `Outbound` directory first, and find the files that were not uploaded.
-- ACHGateway acknowledges a Kafka message after it queues the file. When `Inbound.Kafka.AutoCommit` is `true`, it acknowledges the message when it receives it, before the file is queued. A message that was in progress at shutdown can be lost in this case. After a restart, check the lag of the consumer group.
+- ACHGateway also acknowledges a message that it rejects and can never process, for example a message with a missing or unknown event type. ACHGateway acknowledges a Kafka message after it queues the file. When `Inbound.Kafka.AutoCommit` is `true`, it acknowledges the message when it receives it, before the file is queued. A message that was in progress at shutdown can be lost in this case. After a restart, check the lag of the consumer group.
 - A scheduled cutoff that is running can stop before its upload finishes, because ACHGateway exits without waiting for it. A longer stop timeout (`docker stop -t` or `stop_grace_period`) only helps requests that are in progress on the HTTP servers, such as `/trigger-cutoff`. Stop the container outside of the cutoff windows of your shards. After a restart, check the `FileUploaded` events and the upload agent's `Outbound` directory for the files of that cutoff.
 
 ### Submitting a file
@@ -96,7 +96,7 @@ $ curl -sS -XPOST "http://localhost:8484/shards/foo/files/f6" --data @./testdata
 ```
 
 ```
-achgateway-1  | ts=2026-11-16T16:10:06Z msg="accepted ACH file" app=achgateway fileID=f6 level=info shardKey=foo shardName=testing version=v0.38.0
+achgateway-1  | ts=2026-11-16T16:10:06Z msg="accepted ACH file" app=achgateway fileID=f6 level=info shardKey=foo shardName=testing version=v0.39.0
 ```
 
 The URL uses shard **key** `foo`. `Sharding.Mappings` in the getting-started config maps that key to shard **name** `testing`. Cutoff triggers use shard names.
@@ -116,8 +116,8 @@ $ curl -sS -XPUT "http://localhost:9494/trigger-cutoff" --data '{"shardNames":["
 ```
 
 ```
-achgateway-1  | ts=2026-11-16T16:10:07Z msg="starting manual cutoff window processing" app=achgateway level=info shard=testing version=v0.38.0
-achgateway-1  | ts=2026-11-16T16:10:07Z msg="found *upload.FTPTransferAgent agent" app=achgateway level=info shardName=testing version=v0.38.0
+achgateway-1  | ts=2026-11-16T16:10:07Z msg="starting manual cutoff window processing" app=achgateway level=info shard=testing version=v0.39.0
+achgateway-1  | ts=2026-11-16T16:10:07Z msg="found *upload.FTPTransferAgent agent" app=achgateway level=info shardName=testing version=v0.39.0
 ```
 
 ### View the uploaded file

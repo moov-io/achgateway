@@ -275,6 +275,10 @@ func contains(err error, options ...string) bool {
 	return false
 }
 
+// errMissingIDs is returned when a QueueACHFile or CancelACHFile message has no
+// fileID or shardKey.
+var errMissingIDs = errors.New("missing fileID or shardKey")
+
 func (fr *FileReceiver) processMessage(ctx context.Context, msg *pubsub.Message) error {
 	// AutoCommit is a setting which will acknowledge messages with the pubsub service
 	// immediately after receiving it. With this disabled messages are committed after
@@ -291,6 +295,15 @@ func (fr *FileReceiver) processMessage(ctx context.Context, msg *pubsub.Message)
 	var err error
 	logger := fr.msgWrappedLogger(msg)
 
+	// ackRejected acknowledges a message that ACHGateway rejected and will never
+	// process. A later delivery of the same message fails again, so the message
+	// must not stay unacknowledged. Kafka does not support Nack.
+	ackRejected := func() {
+		if !committed {
+			msg.Ack()
+		}
+	}
+
 	// Optionally decode and decrypt message
 	data, err = compliance.Reveal(fr.transformConfig, data)
 	if err != nil {
@@ -300,6 +313,7 @@ func (fr *FileReceiver) processMessage(ctx context.Context, msg *pubsub.Message)
 	event, readErr := models.Read(data)
 	if event == nil {
 		logger.Error().Log("no event read from data")
+		ackRejected()
 		return nil
 	}
 	if readErr != nil {
@@ -318,6 +332,11 @@ func (fr *FileReceiver) processMessage(ctx context.Context, msg *pubsub.Message)
 	case *models.CancelACHFile:
 		err = fr.cancelACHFile(ctx, evt)
 		if err != nil {
+			// A message that cannot be read, or that has no fileID or shardKey,
+			// fails again on every later delivery.
+			if readErr != nil || errors.Is(err, errMissingIDs) {
+				ackRejected()
+			}
 			return logger.With(log.Fields{
 				"type": log.String(fmt.Sprintf("%T", evt)),
 			}).LogError(err).Err()
@@ -339,6 +358,7 @@ func (fr *FileReceiver) processMessage(ctx context.Context, msg *pubsub.Message)
 			if producerErr != nil {
 				return logger.LogErrorf("problem producing InvalidQueueFile: %w", producerErr).Err()
 			}
+			ackRejected()
 			return readErr
 		} else {
 			// Process the event like normal
@@ -347,6 +367,11 @@ func (fr *FileReceiver) processMessage(ctx context.Context, msg *pubsub.Message)
 				producerErr := fr.produceInvalidQueueFile(ctx, logger, *file, err)
 				if producerErr != nil {
 					return logger.LogErrorf("problem producing InvalidQueueFile after processing file: %w", producerErr).Err()
+				}
+				// A file without a fileID or shardKey fails again on every later delivery.
+				// Other processing errors can be temporary, so those messages stay unacknowledged.
+				if errors.Is(err, errMissingIDs) {
+					ackRejected()
 				}
 				return err
 			}
@@ -359,7 +384,8 @@ func (fr *FileReceiver) processMessage(ctx context.Context, msg *pubsub.Message)
 		}
 	}
 
-	// Unhandled Message
+	// Unhandled Message, for example a message with a missing or unknown event type
+	ackRejected()
 	return logger.Error().LogError(errors.New("unhandled message")).Err()
 }
 
@@ -445,7 +471,7 @@ func (fr *FileReceiver) getAggregator(ctx context.Context, shardKey string) *agg
 
 func (fr *FileReceiver) processACHFile(ctx context.Context, file incoming.ACHFile) error {
 	if file.FileID == "" || file.ShardKey == "" {
-		return errors.New("missing fileID or shardKey")
+		return errMissingIDs
 	}
 
 	err := file.Validate()
@@ -514,7 +540,7 @@ func (fr *FileReceiver) processACHFile(ctx context.Context, file incoming.ACHFil
 
 func (fr *FileReceiver) cancelACHFile(ctx context.Context, cancel *models.CancelACHFile) error {
 	if cancel == nil || cancel.FileID == "" || cancel.ShardKey == "" {
-		return errors.New("missing fileID or shardKey")
+		return errMissingIDs
 	}
 
 	// Get the Aggregator from the config

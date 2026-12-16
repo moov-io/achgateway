@@ -124,7 +124,7 @@ spec:
       terminationGracePeriodSeconds: 60
       containers:
         - name: achgateway
-          image: moov/achgateway:latest # Use a release tag, such as v0.38.0
+          image: moov/achgateway:latest # Use a release tag, such as v0.39.0
           ports:
             - name: http
               containerPort: 8484

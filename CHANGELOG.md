@@ -4,6 +4,8 @@ Please refer to the [Github Releases](https://github.com/moov-io/achgateway/rele
 
 IMPROVEMENTS
 
+- build: create the vendor directory in the Docker image, so `docker build .` works on a clean checkout
+- pipeline: acknowledge rejected stream messages (missing or unknown event type, unreadable data, unreadable file, missing fileID or shardKey) so shutdown does not log that a message was never acked
 - pipeline: never abort a cutoff early on a per-file flatten/upload error; remaining files still upload
 - pipeline: preserve isolated input files when `MergeDir` fails instead of deleting the cutoff directory
 - pipeline: map duplicate entry identities across distinct `fileID`s so each queued file still gets `FileUploaded`
