@@ -15,11 +15,11 @@ require (
 	github.com/hashicorp/go-retryablehttp v0.7.8
 	github.com/jlaffaye/ftp v0.2.4
 	github.com/moby/moby/api v1.57.1
-	github.com/moov-io/ach v1.71.2
+	github.com/moov-io/ach v1.71.3
 	github.com/moov-io/base v0.69.1
 	github.com/moov-io/cryptfs v0.13.0
 	github.com/moov-io/go-ftp v0.4.3
-	github.com/moov-io/go-sftp v0.17.4
+	github.com/moov-io/go-sftp v0.17.5
 	github.com/ory/dockertest/v4 v4.0.1
 	github.com/ory/mail/v3 v3.0.0
 	github.com/pkg/errors v0.9.1
