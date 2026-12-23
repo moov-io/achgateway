@@ -574,3 +574,60 @@ func TestMakeKey_MatchesMergeEqualNotFullHeaderString(t *testing.T) {
 	require.NotEqual(t, a.String()[:87], b.String()[:87], "precondition: full header strings differ")
 	require.Equal(t, makeKey(a, entry), makeKey(b, entry), "mapping key must follow BatchHeader.Equal, not String()[:87]")
 }
+
+func TestMerging_IATEntries_MapsAll(t *testing.T) {
+	enqueueIAT := func(t *testing.T, merging XferMerging, fileID string, seq int) {
+		t.Helper()
+		file, err := ach.ReadFile(filepath.Join("..", "incoming", "odfi", "testdata", "iat-credit.ach"))
+		require.NoError(t, err)
+		require.Len(t, file.IATBatches, 1)
+
+		batch := file.IATBatches[0]
+		for _, entry := range batch.Entries {
+			entry.SetTraceNumber(batch.Header.ODFIIdentification, seq)
+		}
+		require.NoError(t, batch.Create())
+		file.IATBatches[0] = batch
+		require.NoError(t, file.Create())
+
+		require.NoError(t, merging.HandleXfer(context.Background(), incoming.ACHFile{
+			FileID:   fileID,
+			ShardKey: "SD-iat",
+			File:     file,
+		}))
+	}
+
+	cases := []struct {
+		name     string
+		mergable service.MergableConfig
+	}{
+		{name: "merged"},
+		{name: "flattened", mergable: service.MergableConfig{FlattenBatches: &service.FlattenBatches{}}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			merging, _ := testMergingSetup(t, service.Shard{Name: "SD-iat", Mergable: tc.mergable})
+
+			enqueueIAT(t, merging, "iat-1.ach", 1)
+			enqueueIAT(t, merging, "iat-2.ach", 2)
+			enqueueIAT(t, merging, "iat-2-again.ach", 2) // same entry with another file ID
+			enqueuePPD(t, merging, "SD-iat", "ppd.ach", 1500, true, 1)
+
+			var iatEntries int
+			merged, err := merging.WithEachMerged(context.Background(), func(_ context.Context, idx int, _ upload.Agent, f *ach.File) (string, error) {
+				for i := range f.IATBatches {
+					iatEntries += len(f.IATBatches[i].Entries)
+				}
+				return fmt.Sprintf("out-%d.ach", idx), nil
+			})
+			require.NoError(t, err)
+			require.Equal(t, 3, iatEntries)
+
+			var got []string
+			for _, mf := range merged {
+				got = append(got, mf.InputFilepaths...)
+			}
+			require.ElementsMatch(t, []string{"iat-1.ach", "iat-2.ach", "iat-2-again.ach", "ppd.ach"}, got)
+		})
+	}
+}
