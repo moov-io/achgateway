@@ -15,11 +15,11 @@ require (
 	github.com/hashicorp/go-retryablehttp v0.7.8
 	github.com/jlaffaye/ftp v0.2.4
 	github.com/moby/moby/api v1.57.1
-	github.com/moov-io/ach v1.72.0
-	github.com/moov-io/base v0.69.2
+	github.com/moov-io/ach v1.72.1
+	github.com/moov-io/base v0.69.3
 	github.com/moov-io/cryptfs v0.14.0
-	github.com/moov-io/go-ftp v0.4.3
-	github.com/moov-io/go-sftp v0.17.5
+	github.com/moov-io/go-ftp v0.4.4
+	github.com/moov-io/go-sftp v0.17.6
 	github.com/ory/dockertest/v4 v4.0.1
 	github.com/ory/mail/v3 v3.0.0
 	github.com/pkg/errors v0.9.1
@@ -54,7 +54,7 @@ require (
 	github.com/containerd/errdefs/pkg v0.3.0 // indirect
 	github.com/distribution/reference v0.6.0 // indirect
 	github.com/envoyproxy/go-control-plane/envoy v1.40.1-0.20261014170222-9c4befd3c419 // indirect
-	github.com/go-viper/mapstructure/v2 v2.5.0 // indirect
+	github.com/go-viper/mapstructure/v2 v2.6.0 // indirect
 	github.com/goccy/go-json v0.12.0 // indirect
 	github.com/google/flatbuffers v25.12.19+incompatible // indirect
 	github.com/hashicorp/golang-lru/v2 v2.0.7 // indirect
@@ -62,7 +62,7 @@ require (
 	github.com/jackc/pgerrcode v0.0.0-20250907135507-afb5586c32a6 // indirect
 	github.com/klauspost/cpuid/v2 v2.4.2 // indirect
 	github.com/moby/moby/client v0.4.1 // indirect
-	github.com/moov-io/iso3166 v0.6.0 // indirect
+	github.com/moov-io/iso3166 v0.6.1 // indirect
 	github.com/pandatix/go-abnf v0.5.5 // indirect
 	github.com/spiffe/go-spiffe/v2 v2.10.0 // indirect
 	github.com/zeebo/xxh3 v1.1.0 // indirect
