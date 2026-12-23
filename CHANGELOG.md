@@ -9,6 +9,7 @@ IMPROVEMENTS
 - pipeline: never abort a cutoff early on a per-file flatten/upload error; remaining files still upload
 - pipeline: preserve isolated input files when `MergeDir` fails instead of deleting the cutoff directory
 - pipeline: map duplicate entry identities across distinct `fileID`s so each queued file still gets `FileUploaded`
+- pipeline: emit `FileUploaded` for files with IAT entries
 - pipeline: emit `FileUploaded` for successfully mapped files even when merge reports leftover/unmapped inputs
 - pipeline: join FileUploaded emit errors with merge failures so neither is dropped
 - pipeline: bound concurrent FileUploaded emits to avoid a goroutine stampede on large cutoffs

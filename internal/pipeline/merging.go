@@ -668,28 +668,40 @@ func (m *filesystemMerging) accumulateMappings(mappings entryFileMapping, seen m
 	//     each entry; FileUploaded for each file_id).
 	//   - Same file_id already queued for this key → skip (idempotent re-queue /
 	//     duplicate rows in one file only need one FileUploaded for that file_id).
-	for i := range file.Batches {
-		bh := file.Batches[i].GetHeader()
-
-		entries := file.Batches[i].GetEntries()
-
-		for idx := range entries {
-			if entries[idx] == nil {
-				continue
-			}
-			key := makeKey(bh, entries[idx])
-			if seen[key] == nil {
-				seen[key] = make(map[string]struct{})
-			}
-			if _, exists := seen[key][filename]; exists {
-				continue
-			}
-			seen[key][filename] = struct{}{}
-			mappings[key] = append(mappings[key], filename)
+	for _, key := range entryKeys(&file) {
+		if seen[key] == nil {
+			seen[key] = make(map[string]struct{})
 		}
+		if _, exists := seen[key][filename]; exists {
+			continue
+		}
+		seen[key][filename] = struct{}{}
+		mappings[key] = append(mappings[key], filename)
 	}
 
 	return nil
+}
+
+// entryKeys returns the identity key of every entry in the file, including IAT entries.
+func entryKeys(file *ach.File) []string {
+	var keys []string
+	for i := range file.Batches {
+		bh := file.Batches[i].GetHeader()
+		for _, entry := range file.Batches[i].GetEntries() {
+			if entry != nil {
+				keys = append(keys, makeKey(bh, entry))
+			}
+		}
+	}
+	for i := range file.IATBatches {
+		bh := file.IATBatches[i].GetHeader()
+		for _, entry := range file.IATBatches[i].GetEntries() {
+			if entry != nil {
+				keys = append(keys, makeIATKey(bh, entry))
+			}
+		}
+	}
+	return keys
 }
 
 // crossFileDuplicateIdentityFiles returns sorted unique basenames that share an
@@ -770,6 +782,33 @@ func makeKey(bh *ach.BatchHeader, entry *ach.EntryDetail) string {
 	return b.String()
 }
 
+// makeIATKey is makeKey for IAT entries. It uses the fields that IATBatchHeader.Equal compares,
+// because MergeDir combines IAT batches with it.
+func makeIATKey(bh *ach.IATBatchHeader, entry *ach.IATEntryDetail) string {
+	var b strings.Builder
+	if bh != nil {
+		for _, field := range []string{
+			strconv.Itoa(bh.ServiceClassCode),
+			bh.ForeignExchangeIndicator,
+			strconv.Itoa(bh.ForeignExchangeReferenceIndicator),
+			bh.ForeignExchangeReference,
+			bh.ISODestinationCountryCode,
+			bh.OriginatorIdentification,
+			bh.StandardEntryClassCode,
+			bh.CompanyEntryDescription,
+			bh.ISOOriginatingCurrencyCode,
+			bh.ISODestinationCurrencyCode,
+			bh.EffectiveEntryDate,
+			bh.ODFIIdentification,
+		} {
+			b.WriteString(field)
+			b.WriteByte('|')
+		}
+	}
+	b.WriteString(entry.String())
+	return b.String()
+}
+
 // mergedFile represents a single merged file structure used in the merging and uploading process.
 type mergedFile struct {
 	InputFilepaths   []string
@@ -793,28 +832,16 @@ func (m *filesystemMerging) findInputFilepaths(mappings entryFileMapping, merged
 		if merged[i].ACHFile == nil {
 			continue
 		}
-		for j := range merged[i].ACHFile.Batches {
-			batch := merged[i].ACHFile.Batches[j]
-
-			bh := batch.GetHeader()
-			entries := batch.GetEntries()
-
-			for idx := range entries {
-				if entries[idx] == nil {
-					continue
-				}
-				key := makeKey(bh, entries[idx])
-
-				names := mappings[key]
-				if len(names) == 0 {
-					continue
-				}
-				merged[i].InputFilepaths = append(merged[i].InputFilepaths, names[0])
-				if len(names) == 1 {
-					delete(mappings, key)
-				} else {
-					mappings[key] = names[1:]
-				}
+		for _, key := range entryKeys(merged[i].ACHFile) {
+			names := mappings[key]
+			if len(names) == 0 {
+				continue
+			}
+			merged[i].InputFilepaths = append(merged[i].InputFilepaths, names[0])
+			if len(names) == 1 {
+				delete(mappings, key)
+			} else {
+				mappings[key] = names[1:]
 			}
 		}
 
