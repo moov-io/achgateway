@@ -86,3 +86,24 @@ func TestMulti__Retry(t *testing.T) {
 	require.NoError(t, err)
 	require.NotNil(t, ms.retryConfig)
 }
+
+func TestMulti__RetryReturnsPermanentError(t *testing.T) {
+	sendErr := errors.New("bad error")
+
+	sender := &MultiSender{
+		logger: log.NewTestLogger(),
+		senders: []Sender{
+			&MockSender{Err: sendErr},
+		},
+		retryConfig: &service.NotificationRetries{
+			Interval:   1 * time.Millisecond,
+			MaxRetries: 3,
+		},
+	}
+
+	ctx := context.Background()
+	msg := &Message{Direction: Upload}
+
+	require.ErrorIs(t, sender.Info(ctx, msg), sendErr)
+	require.ErrorIs(t, sender.Critical(ctx, msg), sendErr)
+}

@@ -148,6 +148,8 @@ func (ms *MultiSender) retry(ctx context.Context, f func() error) error {
 	return f()
 }
 
+// isRetryableError marks temporary errors so they are retried. Other errors are
+// returned as they are, which stops retrying and reports them to the caller.
 func isRetryableError(err error) error {
 	if err == nil {
 		return nil
@@ -155,5 +157,5 @@ func isRetryableError(err error) error {
 	if os.IsTimeout(err) || strings.Contains(err.Error(), "no such host") {
 		return retry.RetryableError(err)
 	}
-	return nil
+	return err
 }

@@ -21,6 +21,7 @@ IMPROVEMENTS
 - pipeline: add FileCancellationResponse.reason (`already_processed` vs `not_received`) when no pending file is found
 - pipeline: cap merge `MaxDollarAmount` at Nacha's file debit/credit limit
 - pipeline: add `ach_unmapped_input_files` Prometheus metric
+- upload,notify: return permanent errors when `Retry` is configured instead of reporting success
 - odfi: treat missing local inbound/recon/return dirs as empty instead of failing cleanup/process
 - odfi: only create dest dirs when a real file is saved; skip directory-marker listings
 - odfi: fix always-true return/correction detectors so ExcludeReturns/ExcludeCorrections work
