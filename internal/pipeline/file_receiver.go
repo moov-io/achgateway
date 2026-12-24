@@ -315,7 +315,8 @@ func (fr *FileReceiver) processMessage(ctx context.Context, msg *pubsub.Message)
 		if err != nil {
 			// A message with no fileID or shardKey fails again on every later delivery.
 			// cancelACHFile returns errMissingIDs before it changes any state.
-			if errors.Is(err, errMissingIDs) {
+			// A message with a fileID that is not valid also fails again on every later delivery.
+			if errors.Is(err, errMissingIDs) || errors.Is(err, ErrInvalidFileID) {
 				ackRejected()
 			}
 			return logger.With(log.Fields{
@@ -352,7 +353,8 @@ func (fr *FileReceiver) processMessage(ctx context.Context, msg *pubsub.Message)
 					return logger.LogErrorf("problem producing InvalidQueueFile after processing file: %w", producerErr).Err()
 				}
 				// An ADV file is rejected again on every later delivery.
-				if errors.Is(err, errADVNotSupported) {
+				// An ADV file, and a file with a fileID that is not valid, are rejected again on every later delivery.
+				if errors.Is(err, errADVNotSupported) || errors.Is(err, ErrInvalidFileID) {
 					ackRejected()
 				}
 				// Other processing errors stay unacknowledged, as before.
@@ -550,6 +552,18 @@ func (fr *FileReceiver) cancelACHFile(ctx context.Context, cancel *models.Cancel
 		"shardKey":  log.String(cancel.ShardKey),
 	})
 
+	// Check the fileID before the cancellation is recorded.
+	if _, err := mergablePath(agg.shard.Name, cancel.FileID); err != nil {
+		fr.CancellationResponses <- failed
+		logged := logger.Error().LogErrorf("problem canceling file: %w", err).Err()
+		if sendErr := sendCancellationFailed(ctx, fr.eventEmitter, failed); sendErr != nil {
+			// The message stays unacknowledged so that a later delivery sends the event.
+			// %s is used on purpose, so that errors.Is does not find ErrInvalidFileID and the message is not acknowledged.
+			return errors.Join(fmt.Errorf("problem canceling file: %s", err), sendErr)
+		}
+		return logged
+	}
+
 	// Record the cancellation
 	err := fr.fileRepository.Cancel(ctx, cancel.FileID)
 	if err != nil {
@@ -563,6 +577,10 @@ func (fr *FileReceiver) cancelACHFile(ctx context.Context, cancel *models.Cancel
 	evt := incoming.CancelACHFile(*cancel)
 	response, err := agg.cancelFile(ctx, evt, fr.fileRepository, logger)
 	if err != nil {
+		if errors.Is(err, ErrInvalidFileID) {
+			// Tell HTTP callers that the cancellation was not successful.
+			fr.CancellationResponses <- failed
+		}
 		return logger.Error().LogErrorf("problem canceling file: %v", err).Err()
 	}
 

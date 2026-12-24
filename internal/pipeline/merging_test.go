@@ -27,6 +27,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"testing"
 	"time"
 
@@ -402,4 +403,152 @@ func TestMerging__saveMergedFile(t *testing.T) {
 		"bb844ebc5b7f53a447a8bcff0c5a116b92b978657fddcf0d4f54b7ed991fa8b7.json",
 	}
 	require.ElementsMatch(t, expected, mergableFilenames)
+}
+
+func TestMerging_ValidateFileIDPaths(t *testing.T) {
+	tests := []struct {
+		name     string
+		fileID   string
+		wantPath string
+		wantErr  string
+	}{
+		{name: "plain", fileID: "2026-12-24-payroll-1", wantPath: "2026-12-24-payroll-1.ach"},
+		{name: "with .ach suffix", fileID: "payroll-1.ach", wantPath: "payroll-1.ach"},
+		{name: "uuid", fileID: "3f0c2a52-8d0e-4a51-9a57-0b4f3f7f7a11", wantPath: "3f0c2a52-8d0e-4a51-9a57-0b4f3f7f7a11.ach"},
+		{name: "single dot", fileID: "payroll.v2", wantPath: "payroll.v2.ach"},
+		{name: "spaces", fileID: "payroll 1", wantPath: "payroll 1.ach"},
+		{name: "empty", fileID: "", wantErr: "must not be empty"},
+		{name: "only .ach", fileID: ".ach", wantErr: "must not be empty"},
+		{name: "dot", fileID: ".", wantErr: "must not be empty"},
+		{name: "slash", fileID: "2026/12/24/payroll-1", wantErr: "must not contain a path separator"},
+		{name: "trailing slash", fileID: "payroll-1/", wantErr: "must not contain a path separator"},
+		{name: "parent with slash", fileID: "../payroll-1", wantErr: "must not contain a path separator"},
+		{name: "backslash", fileID: `..\payroll-1`, wantErr: "must not contain a path separator"},
+		{name: "windows subdirectories", fileID: `2026\12\payroll-1`, wantErr: "must not contain a path separator"},
+		{name: "windows drive", fileID: `C:\payroll-1`, wantErr: "must not contain a path separator"},
+		{name: "colon", fileID: "acme:payroll-1", wantPath: "acme:payroll-1.ach"},
+
+		{name: "trailing dot", fileID: "payroll.", wantErr: "must not contain a parent directory element"},
+		{name: "parent before .ach", fileID: "payroll..ach", wantErr: "must not contain a parent directory element"},
+		{name: "absolute", fileID: "/payroll-1", wantErr: "must not contain a path separator"},
+		{name: "parent element", fileID: "payroll..1", wantErr: "must not contain a parent directory element"},
+		{name: "NUL byte", fileID: "payroll\x00-1", wantErr: "must not contain a NUL byte"},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			if tc.name == "colon" && runtime.GOOS == "windows" {
+				path, err := mergablePath("SD-test", tc.fileID)
+				require.ErrorContains(t, err, "must not contain a volume separator")
+				require.Empty(t, path)
+				return
+			}
+			path, err := mergablePath("SD-test", tc.fileID)
+			if tc.wantErr != "" {
+				require.ErrorContains(t, err, tc.wantErr)
+				require.ErrorContains(t, err, "invalid fileID")
+				require.Empty(t, path)
+				return
+			}
+			require.NoError(t, err)
+			require.Equal(t, filepath.Join("mergable", "SD-test", tc.wantPath), path)
+		})
+	}
+}
+
+func TestMerging_FileIDPathValidation(t *testing.T) {
+	file, err := ach.ReadFile(filepath.Join("..", "..", "testdata", "ppd-debit.ach"))
+	require.NoError(t, err)
+
+	invalid := []string{"", "../payroll-1", `..\payroll-1`, "sub/payroll-1", `sub\payroll-1`, "/payroll-1", "payroll\x00-1"}
+
+	for _, fileID := range invalid {
+		t.Run(fmt.Sprintf("queue %q", fileID), func(t *testing.T) {
+			merging, dir := testMergingSetup(t, service.Shard{Name: "SD-file-id"})
+
+			err := merging.HandleXfer(context.Background(), incoming.ACHFile{
+				FileID:   fileID,
+				ShardKey: "SD-file-id",
+				File:     file,
+			})
+			require.ErrorContains(t, err, "invalid fileID")
+
+			entries, err := os.ReadDir(filepath.Join(dir, "mergable"))
+			if err == nil {
+				for _, e := range entries {
+					require.Equal(t, "SD-file-id", e.Name())
+					files, err := os.ReadDir(filepath.Join(dir, "mergable", e.Name()))
+					require.NoError(t, err)
+					require.Empty(t, files)
+				}
+			}
+		})
+
+		t.Run(fmt.Sprintf("cancel %q", fileID), func(t *testing.T) {
+			merging, dir := testMergingSetup(t, service.Shard{Name: "SD-file-id"})
+			enqueuePPD(t, merging, "SD-file-id", "payroll-1", 100, true, 1)
+
+			resp, err := merging.HandleCancel(context.Background(), incoming.CancelACHFile{
+				FileID:   fileID,
+				ShardKey: "SD-file-id",
+			})
+			require.ErrorContains(t, err, "invalid fileID")
+			require.False(t, resp.Successful)
+			require.Equal(t, fileID, resp.FileID)
+
+			require.FileExists(t, filepath.Join(dir, "mergable", "SD-file-id", "payroll-1.ach"))
+			require.NoFileExists(t, filepath.Join(dir, "mergable", "SD-file-id", "payroll-1.ach.canceled"))
+		})
+	}
+
+	// Valid fileIDs keep working for queue and cancel.
+	for _, fileID := range []string{"payroll-1", "payroll-1.ach", "payroll.v2"} {
+		t.Run(fmt.Sprintf("valid %q", fileID), func(t *testing.T) {
+			merging, dir := testMergingSetup(t, service.Shard{Name: "SD-file-id"})
+
+			err := merging.HandleXfer(context.Background(), incoming.ACHFile{
+				FileID:   fileID,
+				ShardKey: "SD-file-id",
+				File:     file,
+			})
+			require.NoError(t, err)
+
+			name := strings.TrimSuffix(fileID, ".ach") + ".ach"
+			require.FileExists(t, filepath.Join(dir, "mergable", "SD-file-id", name))
+
+			resp, err := merging.HandleCancel(context.Background(), incoming.CancelACHFile{
+				FileID:   fileID,
+				ShardKey: "SD-file-id",
+			})
+			require.NoError(t, err)
+			require.True(t, resp.Successful)
+			require.FileExists(t, filepath.Join(dir, "mergable", "SD-file-id", name+".canceled"))
+		})
+	}
+}
+
+func TestMerging_ValidateFileIDPaths_WindowsVolume(t *testing.T) {
+	if runtime.GOOS != "windows" {
+		t.Skip("volume separators are only special on Windows")
+	}
+	for _, fileID := range []string{"C:payroll-1", "acme:payroll-1"} {
+		path, err := mergablePath("SD-test", fileID)
+		require.ErrorContains(t, err, "must not contain a volume separator", fileID)
+		require.Empty(t, path)
+	}
+}
+
+func TestMergableFilePath_PendingFileNames(t *testing.T) {
+	path, err := mergableFilePath("SD-test", "payroll-1.ach", "payroll-1.ach")
+	require.NoError(t, err)
+	require.Equal(t, filepath.Join("mergable", "SD-test", "payroll-1.ach"), path)
+
+	path, err = mergableFilePath("SD-test", "payroll-1.json", "payroll-1.json")
+	require.NoError(t, err)
+	require.Equal(t, filepath.Join("mergable", "SD-test", "payroll-1.json"), path)
+
+	for _, name := range []string{"", "..", "../SD-other/payroll-1.ach", `..\SD-other\payroll-1.ach`, "sub/payroll-1.ach"} {
+		path, err := mergableFilePath("SD-test", name, name)
+		require.Error(t, err, name)
+		require.Empty(t, path)
+	}
 }

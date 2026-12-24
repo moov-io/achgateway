@@ -19,7 +19,7 @@ ACHGateway does not cover the business rules or Nacha requirements of creating A
 There are two main methods for submitting files to ACHGateway: HTTP or stream. Files can also be canceled. Each file needs to have a `shardKey` and `fileID`. Refer to [our guide on sharding](../shards/) for more context.
 
 - `shardKey`: This is a many-to-one identifier used for assigning the shard.
-- `fileID`: A unique identifier for this file.
+- `fileID`: A unique identifier for this file. It must be a file name. It must not be empty, and it must not contain `/`, `\`, `..`, or a NUL byte.
 
 ### HTTP
 
