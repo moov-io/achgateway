@@ -890,3 +890,107 @@ func TestProcessMessage_KeepsMessageAfterTemporaryProcessingError(t *testing.T) 
 
 	require.False(t, messageAcked(msg), "message with a temporary processing error was acknowledged")
 }
+
+func invalidFileIDQueueBody(t *testing.T) []byte {
+	t.Helper()
+
+	file, err := ach.ReadFile(filepath.Join("..", "..", "testdata", "ppd-debit.ach"))
+	require.NoError(t, err)
+
+	bs, err := compliance.Protect(nil, models.Event{
+		Event: models.QueueACHFile{
+			FileID:   `..\payroll-1`,
+			ShardKey: "testing",
+			File:     file,
+		},
+	})
+	require.NoError(t, err)
+	return bs
+}
+
+func invalidFileIDCancelBody(t *testing.T) []byte {
+	t.Helper()
+
+	bs, err := compliance.Protect(nil, models.Event{
+		Event: models.CancelACHFile{
+			FileID:   "../payroll-1",
+			ShardKey: "testing",
+		},
+	})
+	require.NoError(t, err)
+	return bs
+}
+
+func TestProcessMessage_AcksInvalidFileID(t *testing.T) {
+	queue := func(t *testing.T) {
+		fr := testFileReceiver(t)
+		emitter := &events.MockEmitter{}
+		fr.eventEmitter = emitter
+
+		msg := receiveTestMessage(t, invalidFileIDQueueBody(t))
+		err := fr.processMessage(context.Background(), msg)
+		require.ErrorIs(t, err, ErrInvalidFileID)
+
+		sent := emitter.Sent()
+		require.Len(t, sent, 1)
+		invalid, ok := sent[0].Event.(*models.InvalidQueueFile)
+		require.True(t, ok, "unexpected %T", sent[0].Event)
+		require.Contains(t, invalid.Error, "invalid fileID")
+
+		require.True(t, messageAcked(msg), "rejected message was not acknowledged")
+	}
+
+	cancel := func(t *testing.T) {
+		fr := testFileReceiver(t)
+		emitter := &events.MockEmitter{}
+		fr.eventEmitter = emitter
+
+		msg := receiveTestMessage(t, invalidFileIDCancelBody(t))
+		err := fr.processMessage(context.Background(), msg)
+		require.ErrorIs(t, err, ErrInvalidFileID)
+
+		sent := emitter.Sent()
+		require.Len(t, sent, 1)
+		resp, ok := sent[0].Event.(*models.FileCancellationResponse)
+		require.True(t, ok, "unexpected %T", sent[0].Event)
+		require.False(t, resp.Successful)
+		require.Equal(t, "../payroll-1", resp.FileID)
+
+		select {
+		case resp := <-fr.CancellationResponses:
+			require.False(t, resp.Successful)
+		default:
+			require.Fail(t, "no cancellation response was sent to HTTP callers")
+		}
+
+		require.True(t, messageAcked(msg), "rejected message was not acknowledged")
+	}
+	queue(t)
+	cancel(t)
+}
+
+func TestProcessMessage_KeepsInvalidFileIDWhenEventFails(t *testing.T) {
+	queue := func(t *testing.T) {
+		fr := testFileReceiver(t)
+		fr.eventEmitter = &failingEmitter{err: errors.New("event emitter failed")}
+
+		msg := receiveTestMessage(t, invalidFileIDQueueBody(t))
+		err := fr.processMessage(context.Background(), msg)
+		require.ErrorContains(t, err, "problem producing InvalidQueueFile")
+
+		require.False(t, messageAcked(msg), "message was acknowledged before the InvalidQueueFile event was sent")
+	}
+
+	cancel := func(t *testing.T) {
+		fr := testFileReceiver(t)
+		fr.eventEmitter = &failingEmitter{err: errors.New("event emitter failed")}
+
+		msg := receiveTestMessage(t, invalidFileIDCancelBody(t))
+		err := fr.processMessage(context.Background(), msg)
+		require.ErrorContains(t, err, "problem emitting failed file cancellation response")
+
+		require.False(t, messageAcked(msg), "message was acknowledged before the cancellation event was sent")
+	}
+	queue(t)
+	cancel(t)
+}
