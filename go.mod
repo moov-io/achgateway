@@ -19,7 +19,7 @@ require (
 	github.com/moov-io/base v0.69.3
 	github.com/moov-io/cryptfs v0.14.0
 	github.com/moov-io/go-ftp v0.4.4
-	github.com/moov-io/go-sftp v0.17.6
+	github.com/moov-io/go-sftp v0.17.7
 	github.com/ory/dockertest/v4 v4.0.1
 	github.com/ory/mail/v3 v3.0.0
 	github.com/pkg/errors v0.9.1
