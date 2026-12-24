@@ -458,6 +458,81 @@ func TestProcessACHFile_NoAggregatorResponds(t *testing.T) {
 	}
 }
 
+func TestProcessACHFile_ADVFileResponds(t *testing.T) {
+	merging, _ := testMergingSetup(t, service.Shard{Name: "testing"})
+	responses := make(chan incoming.QueueACHFileResponse, 1)
+	fr := &FileReceiver{
+		logger:          log.NewTestLogger(),
+		shardRepository: shards.NewInMemoryRepository(),
+		shardAggregators: map[string]*aggregator{
+			"testing": {
+				logger: log.NewTestLogger(),
+				shard:  service.Shard{Name: "testing"},
+				merger: merging,
+			},
+		},
+		fileRepository:     &files.MockRepository{},
+		QueueFileResponses: responses,
+	}
+
+	err := fr.processACHFile(context.Background(), incoming.ACHFile{
+		FileID:   "adv",
+		ShardKey: "testing",
+		File:     advFile(t),
+	})
+	require.ErrorContains(t, err, "ADV files are not supported")
+
+	// HTTP callers wait for this response until they time out.
+	select {
+	case resp := <-responses:
+		require.Equal(t, "adv", resp.FileID)
+		require.Equal(t, "testing", resp.ShardKey)
+		require.Contains(t, resp.Error, "ADV files are not supported")
+	default:
+		t.Fatal("no QueueACHFileResponse was sent")
+	}
+}
+
+func advFile(t *testing.T) *ach.File {
+	t.Helper()
+
+	bh := ach.NewBatchHeader()
+	bh.ServiceClassCode = ach.AutomatedAccountingAdvices
+	bh.StandardEntryClassCode = ach.ADV
+	bh.CompanyName = "Company Name"
+	bh.CompanyIdentification = "121042882"
+	bh.CompanyEntryDescription = "Accounting"
+	bh.ODFIIdentification = "12104288"
+	bh.OriginatorStatusCode = 0
+
+	entry := ach.NewADVEntryDetail()
+	entry.TransactionCode = ach.CreditForDebitsOriginated
+	entry.SetRDFI("231380104")
+	entry.DFIAccountNumber = "744-5678-99"
+	entry.Amount = 50000
+	entry.AdviceRoutingNumber = "121042882"
+	entry.FileIdentification = "11131"
+	entry.IndividualName = "Name"
+	entry.ACHOperatorRoutingNumber = "01100001"
+	entry.JulianDay = 50
+	entry.SequenceNumber = 1
+
+	batch := ach.NewBatchADV(bh)
+	batch.AddADVEntry(entry)
+	require.NoError(t, batch.Create())
+
+	file := ach.NewFile()
+	file.SetHeader(ach.NewFileHeader())
+	file.Header.ImmediateDestination = "231380104"
+	file.Header.ImmediateOrigin = "121042882"
+	file.Header.FileCreationDate = "261224"
+	file.Header.ImmediateDestinationName = "Federal Reserve Bank"
+	file.Header.ImmediateOriginName = "My Bank Name"
+	file.AddBatch(batch)
+	require.NoError(t, file.Create())
+	return file
+}
+
 func TestGetAggregator_UsesConfigMappings(t *testing.T) {
 	fr := &FileReceiver{
 		logger:           log.NewTestLogger(),
@@ -732,6 +807,49 @@ func TestProcessMessage_AcksMoreRejectedMessages(t *testing.T) {
 
 		require.True(t, messageAcked(msg), "%s: rejected message was not acknowledged", name)
 	}
+}
+
+func TestProcessMessage_AcksADVFile(t *testing.T) {
+	fr := testFileReceiver(t)
+	emitter := &events.MockEmitter{}
+	fr.eventEmitter = emitter
+
+	msg := receiveTestMessage(t, advQueueFileBody(t))
+	err := fr.processMessage(context.Background(), msg)
+	require.ErrorContains(t, err, "ADV files are not supported")
+
+	sent := emitter.Sent()
+	require.Len(t, sent, 1)
+	invalid, ok := sent[0].Event.(*models.InvalidQueueFile)
+	require.True(t, ok, "unexpected %T", sent[0].Event)
+	require.Contains(t, invalid.Error, "ADV files are not supported")
+
+	require.True(t, messageAcked(msg), "rejected ADV message was not acknowledged")
+}
+
+func TestProcessMessage_KeepsADVFileWhenInvalidQueueFileEventFails(t *testing.T) {
+	fr := testFileReceiver(t)
+	fr.eventEmitter = &failingEmitter{err: errors.New("event emitter failed")}
+
+	msg := receiveTestMessage(t, advQueueFileBody(t))
+	err := fr.processMessage(context.Background(), msg)
+	require.ErrorContains(t, err, "problem producing InvalidQueueFile")
+
+	require.False(t, messageAcked(msg), "message was acknowledged before the InvalidQueueFile event was sent")
+}
+
+func advQueueFileBody(t *testing.T) []byte {
+	t.Helper()
+
+	bs, err := compliance.Protect(nil, models.Event{
+		Event: models.QueueACHFile{
+			FileID:   base.ID(),
+			ShardKey: "testing",
+			File:     advFile(t),
+		},
+	})
+	require.NoError(t, err)
+	return bs
 }
 
 func TestProcessMessage_AutoCommitDoesNotAckTwice(t *testing.T) {

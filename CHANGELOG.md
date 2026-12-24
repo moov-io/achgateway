@@ -19,6 +19,7 @@ IMPROVEMENTS
 - pipeline: stabilize cancel matching so basename collisions cannot skip unrelated files
 - pipeline: emit FileCancellationResponse with successful=false when canceling errors
 - pipeline: add FileCancellationResponse.reason (`already_processed` vs `not_received`) when no pending file is found
+- pipeline: reject ADV files when they are submitted, because `ach.MergeDir` cannot merge them and one file stopped the whole cutoff
 - pipeline: cap merge `MaxDollarAmount` at Nacha's file debit/credit limit
 - pipeline: add `ach_unmapped_input_files` Prometheus metric
 - upload,notify: return permanent errors when `Retry` is configured instead of reporting success

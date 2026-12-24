@@ -351,7 +351,11 @@ func (fr *FileReceiver) processMessage(ctx context.Context, msg *pubsub.Message)
 				if producerErr != nil {
 					return logger.LogErrorf("problem producing InvalidQueueFile after processing file: %w", producerErr).Err()
 				}
-				// Processing errors stay unacknowledged, as before.
+				// An ADV file is rejected again on every later delivery.
+				if errors.Is(err, errADVNotSupported) {
+					ackRejected()
+				}
+				// Other processing errors stay unacknowledged, as before.
 				return err
 			}
 
@@ -504,7 +508,9 @@ func (fr *FileReceiver) processACHFile(ctx context.Context, file incoming.ACHFil
 		if deleteErr != nil {
 			logger.Error().LogErrorf("unable to cleanup files table: %v", deleteErr)
 		}
-		return logger.Error().LogErrorf("problem accepting file: %v", acceptFileErr).Err()
+		// Unblock HTTP callers waiting on QueueFileResponses
+		fr.QueueFileResponses <- acceptFileResponse
+		return logger.Error().LogErrorf("problem accepting file: %w", acceptFileErr).Err()
 	}
 
 	fr.QueueFileResponses <- acceptFileResponse
