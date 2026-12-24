@@ -24,6 +24,7 @@ import (
 	"testing"
 
 	"github.com/moov-io/ach"
+	"github.com/moov-io/achgateway/internal/incoming"
 	"github.com/moov-io/achgateway/internal/service"
 	"github.com/moov-io/achgateway/internal/storage"
 	"github.com/moov-io/achgateway/internal/upload"
@@ -67,6 +68,26 @@ func TestMerging_WithEachMerged_EmptyDir(t *testing.T) {
 	require.False(t, callbackRan, "callback should not run for empty merge")
 	// Successful empty merge may still isolate then remove the directory.
 	require.Empty(t, findIsolatedShardDirs(t, dir, "SD-empty"))
+}
+
+func TestMerging_ADVFileDoesNotBlockCutoff(t *testing.T) {
+	merging, _ := testMergingSetup(t, service.Shard{Name: "SD-adv-file"})
+
+	enqueuePPD(t, merging, "SD-adv-file", "ppd.ach", 100, true, 1)
+
+	err := merging.HandleXfer(context.Background(), incoming.ACHFile{
+		FileID:   "adv",
+		ShardKey: "SD-adv-file",
+		File:     advFile(t),
+	})
+	require.ErrorContains(t, err, "ADV files are not supported")
+
+	merged, err := merging.WithEachMerged(context.Background(), func(context.Context, int, upload.Agent, *ach.File) (string, error) {
+		return "uploaded.ach", nil
+	})
+	require.NoError(t, err)
+	require.Len(t, merged, 1)
+	require.Equal(t, []string{"ppd.ach"}, merged[0].InputFilepaths)
 }
 
 func TestMerging_MaxLinesCondition(t *testing.T) {

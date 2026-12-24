@@ -504,6 +504,8 @@ func (fr *FileReceiver) processACHFile(ctx context.Context, file incoming.ACHFil
 		if deleteErr != nil {
 			logger.Error().LogErrorf("unable to cleanup files table: %v", deleteErr)
 		}
+		// Unblock HTTP callers waiting on QueueFileResponses
+		fr.QueueFileResponses <- acceptFileResponse
 		return logger.Error().LogErrorf("problem accepting file: %v", acceptFileErr).Err()
 	}
 

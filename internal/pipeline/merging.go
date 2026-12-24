@@ -23,6 +23,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"maps"
 	"path/filepath"
@@ -97,6 +98,14 @@ func (m *filesystemMerging) HandleXfer(ctx context.Context, xfer incoming.ACHFil
 }
 
 func (m *filesystemMerging) writeACHFile(ctx context.Context, xfer incoming.ACHFile) error {
+	// ach.MergeDir returns an error for the whole directory when a file has ADV entries, so a single
+	// ADV file would prevent the upload of every file in the shard's next cutoff.
+	for i := range xfer.File.Batches {
+		if len(xfer.File.Batches[i].GetADVEntries()) > 0 {
+			return errors.New("ADV files are not supported")
+		}
+	}
+
 	// First, write the Nacha formatted file to disk
 	var buf bytes.Buffer
 	if err := ach.NewWriter(&buf).Write(xfer.File); err != nil {
