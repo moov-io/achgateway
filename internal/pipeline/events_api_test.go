@@ -30,6 +30,7 @@ import (
 	"github.com/moov-io/ach"
 	"github.com/moov-io/achgateway/internal/admintest"
 	"github.com/moov-io/achgateway/internal/events"
+	"github.com/moov-io/achgateway/internal/incoming"
 	"github.com/moov-io/achgateway/pkg/compliance"
 	"github.com/moov-io/achgateway/pkg/models"
 	"github.com/moov-io/base"
@@ -186,4 +187,41 @@ func TestEventsAPI_FileUploadedErrors(t *testing.T) {
 		}
 	})
 
+}
+
+func TestFileReceiver_GetShardFilePathValidation(t *testing.T) {
+	adminServer := admintest.Server(t)
+
+	fr := testFileReceiver(t)
+	fr.RegisterAdminRoutes(adminServer)
+
+	agg, exists := fr.shardAggregators["testing"]
+	require.True(t, exists)
+	m, ok := agg.merger.(*filesystemMerging)
+	require.True(t, ok)
+
+	file, err := ach.ReadFile(filepath.Join("..", "..", "testdata", "ppd-debit.ach"))
+	require.NoError(t, err)
+	require.NoError(t, m.HandleXfer(context.Background(), incoming.ACHFile{
+		FileID:   "payroll-1",
+		ShardKey: "testing",
+		File:     file,
+	}))
+	require.NoError(t, m.storage.WriteFile(filepath.Join("mergable", "testing", "payroll-1.json"), []byte("{}")))
+
+	get := func(name string) int {
+		req, err := http.NewRequest("GET", fmt.Sprintf("http://%s/shards/testing/files/%s", adminServer.BindAddr(), name), nil)
+		require.NoError(t, err)
+		resp, err := http.DefaultClient.Do(req)
+		require.NoError(t, err)
+		resp.Body.Close()
+		return resp.StatusCode
+	}
+
+	require.Equal(t, http.StatusOK, get("payroll-1.ach"))
+	require.Equal(t, http.StatusOK, get("payroll-1.json"))
+
+	for _, name := range []string{"..%5Cpayroll-1.ach", "sub%5Cpayroll-1.ach", "payroll-1.ach%00"} {
+		require.Equal(t, http.StatusBadRequest, get(name), name)
+	}
 }

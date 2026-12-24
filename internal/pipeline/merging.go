@@ -27,6 +27,7 @@ import (
 	"fmt"
 	"maps"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strconv"
 	"strings"
@@ -97,6 +98,77 @@ func (m *filesystemMerging) HandleXfer(ctx context.Context, xfer incoming.ACHFil
 	return nil
 }
 
+// mergablePath returns the path of the pending file for fileID in the shard's
+// mergable directory. It returns an error when fileID is not a valid file name.
+//
+// filepath.Join cleans the result, so a fileID with path elements must be
+// rejected before the path is built.
+func mergablePath(shardName, fileID string) (string, error) {
+	// Check the raw fileID and the fileID without its ".ach" suffix.
+	if err := validateFileName(fileID); err != nil && fileID != "" {
+		return "", fmt.Errorf("%w %q: %w", ErrInvalidFileID, fileID, err)
+	}
+	id := strings.TrimSuffix(fileID, ".ach")
+	if err := validateFileName(id); err != nil {
+		return "", fmt.Errorf("%w %q: %w", ErrInvalidFileID, fileID, err)
+	}
+	name := id + ".ach"
+	// The stored file name must also be a valid file name.
+	if err := validateFileName(name); err != nil {
+		return "", fmt.Errorf("%w %q: %w", ErrInvalidFileID, fileID, err)
+	}
+	return shardFilePath(shardName, name, fileID)
+}
+
+// ErrInvalidFileID is returned when a fileID cannot be used as a file name.
+var ErrInvalidFileID = errors.New("invalid fileID")
+
+// mergableFilePath returns the path of the file with the given name in the
+// shard's mergable directory. It returns an error when name is not a valid
+// file name. label is the value that is shown in the error.
+func mergableFilePath(shardName, name, label string) (string, error) {
+	if err := validateFileName(name); err != nil {
+		return "", fmt.Errorf("%w %q: %w", ErrInvalidFileID, label, err)
+	}
+	return shardFilePath(shardName, name, label)
+}
+
+// shardFilePath joins a validated file name to the shard's mergable directory
+// and checks that the cleaned path is a direct child of that directory.
+func shardFilePath(shardName, name, label string) (string, error) {
+	dir := filepath.Join("mergable", shardName)
+	path := filepath.Join(dir, name)
+
+	// Make sure that the cleaned path is a direct child of the shard directory.
+	rel, err := filepath.Rel(filepath.Clean(dir), filepath.Clean(path))
+	if err != nil || rel != name || filepath.Dir(filepath.Clean(path)) != filepath.Clean(dir) {
+		return "", fmt.Errorf("%w %q: path is outside of the shard directory", ErrInvalidFileID, label)
+	}
+	return path, nil
+}
+
+// validateFileName returns an error when name is empty, is an absolute path,
+// or contains a path separator, a parent directory element, or a NUL byte.
+// The checks do not depend on the operating system, so a backslash is
+// rejected on every platform.
+func validateFileName(name string) error {
+	switch {
+	case name == "" || name == "." || name == ".ach":
+		return errors.New("must not be empty")
+	case strings.ContainsRune(name, 0):
+		return errors.New("must not contain a NUL byte")
+	case strings.ContainsAny(name, `/\`):
+		return errors.New("must not contain a path separator")
+	case runtime.GOOS == "windows" && strings.Contains(name, ":"):
+		return errors.New("must not contain a volume separator")
+	case strings.Contains(name, ".."):
+		return errors.New("must not contain a parent directory element")
+	case filepath.IsAbs(name) || filepath.VolumeName(name) != "" || strings.HasPrefix(name, "/"):
+		return errors.New("must not be an absolute path")
+	}
+	return nil
+}
+
 // errADVNotSupported is returned when a submitted file has ADV entries.
 var errADVNotSupported = errors.New("ADV files are not supported")
 
@@ -115,8 +187,10 @@ func (m *filesystemMerging) writeACHFile(ctx context.Context, xfer incoming.ACHF
 		return err
 	}
 
-	fileID := strings.TrimSuffix(xfer.FileID, ".ach")
-	path := filepath.Join("mergable", m.shard.Name, fileID+".ach")
+	path, err := mergablePath(m.shard.Name, xfer.FileID)
+	if err != nil {
+		return err
+	}
 	if err := m.storage.WriteFile(path, buf.Bytes()); err != nil {
 		return err
 	}
@@ -131,7 +205,7 @@ func (m *filesystemMerging) writeACHFile(ctx context.Context, xfer incoming.ACHF
 			}).Logf("ERROR encoding ValidateOpts: %v", err)
 		}
 
-		path := filepath.Join("mergable", m.shard.Name, fileID+".json")
+		path := strings.TrimSuffix(path, ".ach") + ".json"
 		if err := m.storage.WriteFile(path, buf.Bytes()); err != nil {
 			m.logger.Warn().With(log.Fields{
 				"fileID":   log.String(xfer.FileID),
@@ -151,8 +225,16 @@ func (m *filesystemMerging) HandleCancel(ctx context.Context, cancel incoming.Ca
 	))
 	defer span.End()
 
-	fileID := strings.TrimSuffix(cancel.FileID, ".ach")
-	path := filepath.Join("mergable", m.shard.Name, fileID+".ach")
+	path, err := mergablePath(m.shard.Name, cancel.FileID)
+	if err != nil {
+		span.RecordError(err)
+
+		return incoming.FileCancellationResponse{
+			FileID:     cancel.FileID,
+			ShardKey:   cancel.ShardKey,
+			Successful: false,
+		}, err
+	}
 
 	// Probe existence, then close before rename. Windows cannot rename a file
 	// that still has an open handle.
@@ -172,7 +254,7 @@ func (m *filesystemMerging) HandleCancel(ctx context.Context, cancel incoming.Ca
 	}
 
 	// Write the canceled File
-	err := m.storage.ReplaceFile(path, path+".canceled")
+	err = m.storage.ReplaceFile(path, path+".canceled")
 	if err != nil {
 		span.RecordError(err)
 	}

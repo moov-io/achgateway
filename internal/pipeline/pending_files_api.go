@@ -146,7 +146,14 @@ func (fr *FileReceiver) getShardFile() http.HandlerFunc {
 		path := mux.Vars(r)["filepath"]
 		logger.Info().Logf("attempting to load %s", path)
 
-		file, err := chest.Open(fmt.Sprintf("mergable/%s/%s", agg.shard.Name, path))
+		filePath, err := mergableFilePath(agg.shard.Name, path, path)
+		if err != nil {
+			logger.Error().LogErrorf("invalid file path %s: %v", path, err)
+			w.WriteHeader(http.StatusBadRequest)
+			return
+		}
+
+		file, err := chest.Open(filePath)
 		if err != nil {
 			logger.Error().LogErrorf("error reading %s: %w", path, err)
 			w.WriteHeader(http.StatusBadRequest)

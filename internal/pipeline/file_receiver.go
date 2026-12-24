@@ -563,6 +563,10 @@ func (fr *FileReceiver) cancelACHFile(ctx context.Context, cancel *models.Cancel
 	evt := incoming.CancelACHFile(*cancel)
 	response, err := agg.cancelFile(ctx, evt, fr.fileRepository, logger)
 	if err != nil {
+		if errors.Is(err, ErrInvalidFileID) {
+			// Tell HTTP callers that the cancellation was not successful.
+			fr.CancellationResponses <- failed
+		}
 		return logger.Error().LogErrorf("problem canceling file: %v", err).Err()
 	}
 
