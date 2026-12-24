@@ -23,6 +23,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"testing"
 	"time"
 
@@ -205,4 +206,55 @@ func TestProcessor_MultiReturnCorrection(t *testing.T) {
 	require.Len(t, ret.Entries, 1)
 	require.Nil(t, ret.Entries[0].Addenda98)
 	require.NotNil(t, ret.Entries[0].Addenda99)
+}
+
+func TestProcessors_PathMatcher(t *testing.T) {
+	readFile := func(t *testing.T, path string) *ach.File {
+		t.Helper()
+		file, err := ach.ReadFile(path)
+		require.NoError(t, err)
+		return file
+	}
+	correction := readFile(t, filepath.Join("..", "..", "..", "testdata", "cor-c01.ach"))
+	prenote := readFile(t, filepath.Join("testdata", "prenote-ppd-debit.ach"))
+	forward := readFile(t, filepath.Join("..", "..", "..", "testdata", "ppd-debit.ach"))
+
+	// docs/config.md has uppercase examples, such as "RET_"
+	tests := []struct {
+		matcher   string
+		file      *ach.File
+		processor func(matcher string, emitter events.Emitter) FileProcessor
+	}{
+		{"CORRECTION_", correction, func(matcher string, emitter events.Emitter) FileProcessor {
+			return CorrectionEmitter(service.ODFICorrections{Enabled: true, PathMatcher: matcher}, emitter)
+		}},
+		{"INCOMING_", forward, func(matcher string, emitter events.Emitter) FileProcessor {
+			return IncomingEmitter(service.ODFIIncoming{Enabled: true, PathMatcher: matcher}, service.ODFIReconciliation{}, emitter)
+		}},
+		{"PRENOTE_", prenote, func(matcher string, emitter events.Emitter) FileProcessor {
+			return PrenoteEmitter(service.ODFIPrenotes{Enabled: true, PathMatcher: matcher}, emitter)
+		}},
+		{"RECON_", forward, func(matcher string, emitter events.Emitter) FileProcessor {
+			return CreditReconciliationEmitter(service.ODFIReconciliation{Enabled: true, PathMatcher: matcher, ProduceFileEvents: true}, emitter)
+		}},
+		{"RET_", makeReturnFile(t, 1), func(matcher string, emitter events.Emitter) FileProcessor {
+			return ReturnEmitter(service.ODFIReturns{Enabled: true, PathMatcher: matcher}, emitter)
+		}},
+	}
+	for _, tc := range tests {
+		for _, matcher := range []string{tc.matcher, strings.ToLower(tc.matcher)} {
+			t.Run(matcher, func(t *testing.T) {
+				emitter := &events.MockEmitter{}
+				proc := tc.processor(matcher, emitter)
+
+				err := proc.Handle(context.Background(), log.NewTestLogger(), File{Filepath: "inbound/OTHER_1.ach", ACHFile: tc.file})
+				require.NoError(t, err)
+				require.Empty(t, emitter.Sent())
+
+				err = proc.Handle(context.Background(), log.NewTestLogger(), File{Filepath: "inbound/" + tc.matcher + "1.ach", ACHFile: tc.file})
+				require.NoError(t, err)
+				require.Len(t, emitter.Sent(), 1)
+			})
+		}
+	}
 }

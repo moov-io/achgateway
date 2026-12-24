@@ -86,6 +86,12 @@ func (pcs Processors) HandleAll(ctx context.Context, logger log.Logger, file Fil
 	return el
 }
 
+// matchesPath returns true if path contains matcher. The comparison is case-insensitive and an empty
+// matcher accepts every path.
+func matchesPath(matcher, path string) bool {
+	return strings.Contains(strings.ToLower(path), strings.ToLower(matcher))
+}
+
 func ProcessFiles(ctx context.Context, logger log.Logger, dl *downloadedFiles, alerters alerting.Alerters, auditSaver *AuditSaver, validation ach.ValidateOpts, fileProcessors Processors, agent upload.Agent) error {
 	var el base.ErrorList
 
