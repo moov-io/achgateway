@@ -22,7 +22,6 @@ import (
 	"fmt"
 	"path/filepath"
 	"strconv"
-	"strings"
 
 	"github.com/moov-io/ach"
 	"github.com/moov-io/achgateway/internal/events"
@@ -66,7 +65,7 @@ func (pc *prenoteEmitter) Type() string {
 
 func (pc *prenoteEmitter) Handle(ctx context.Context, logger log.Logger, file File) error {
 	// Ignore files if they don't contain the PathMatcher value
-	if pc.cfg.PathMatcher != "" && !strings.Contains(strings.ToLower(file.Filepath), pc.cfg.PathMatcher) {
+	if !matchesPath(pc.cfg.PathMatcher, file.Filepath) {
 		return nil // skip the file
 	}
 

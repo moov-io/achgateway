@@ -22,7 +22,6 @@ import (
 	"errors"
 	"fmt"
 	"path/filepath"
-	"strings"
 
 	"github.com/moov-io/ach"
 	"github.com/moov-io/achgateway/internal/events"
@@ -68,7 +67,7 @@ func isReconciliationFile(cfg service.ODFIReconciliation, file File) bool {
 	if !cfg.Enabled {
 		return false
 	}
-	return cfg.PathMatcher != "" && strings.Contains(strings.ToLower(file.Filepath), cfg.PathMatcher)
+	return cfg.PathMatcher != "" && matchesPath(cfg.PathMatcher, file.Filepath)
 }
 
 func (pc *creditReconciliation) Handle(ctx context.Context, logger log.Logger, file File) error {

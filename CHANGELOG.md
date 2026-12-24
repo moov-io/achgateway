@@ -27,6 +27,7 @@ IMPROVEMENTS
 - odfi: treat missing local inbound/recon/return dirs as empty instead of failing cleanup/process
 - odfi: only create dest dirs when a real file is saved; skip directory-marker listings
 - odfi: fix always-true return/correction detectors so ExcludeReturns/ExcludeCorrections work
+- odfi: match `PathMatcher` case-insensitively, so uppercase values such as `RET_` match files
 - odfi: emit prenote events for matching batches and chunk large return files (100 batches)
 - odfi: skip empty inbound audit objects and wrap persist errors
 - schedule: log cutoff windows on shutdown
