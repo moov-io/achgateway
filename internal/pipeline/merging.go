@@ -92,17 +92,20 @@ func (m *filesystemMerging) HandleXfer(ctx context.Context, xfer incoming.ACHFil
 	if err := m.writeACHFile(ctx, xfer); err != nil {
 		telemetry.RecordError(ctx, err)
 
-		return m.logger.LogErrorf("problem writing ACH file: %v", err).Err()
+		return m.logger.LogErrorf("problem writing ACH file: %w", err).Err()
 	}
 	return nil
 }
+
+// errADVNotSupported is returned when a submitted file has ADV entries.
+var errADVNotSupported = errors.New("ADV files are not supported")
 
 func (m *filesystemMerging) writeACHFile(ctx context.Context, xfer incoming.ACHFile) error {
 	// ach.MergeDir returns an error for the whole directory when a file has ADV entries, so a single
 	// ADV file would prevent the upload of every file in the shard's next cutoff.
 	for i := range xfer.File.Batches {
 		if len(xfer.File.Batches[i].GetADVEntries()) > 0 {
-			return errors.New("ADV files are not supported")
+			return errADVNotSupported
 		}
 	}
 

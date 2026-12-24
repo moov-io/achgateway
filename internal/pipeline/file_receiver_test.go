@@ -809,6 +809,49 @@ func TestProcessMessage_AcksMoreRejectedMessages(t *testing.T) {
 	}
 }
 
+func TestProcessMessage_AcksADVFile(t *testing.T) {
+	fr := testFileReceiver(t)
+	emitter := &events.MockEmitter{}
+	fr.eventEmitter = emitter
+
+	msg := receiveTestMessage(t, advQueueFileBody(t))
+	err := fr.processMessage(context.Background(), msg)
+	require.ErrorContains(t, err, "ADV files are not supported")
+
+	sent := emitter.Sent()
+	require.Len(t, sent, 1)
+	invalid, ok := sent[0].Event.(*models.InvalidQueueFile)
+	require.True(t, ok, "unexpected %T", sent[0].Event)
+	require.Contains(t, invalid.Error, "ADV files are not supported")
+
+	require.True(t, messageAcked(msg), "rejected ADV message was not acknowledged")
+}
+
+func TestProcessMessage_KeepsADVFileWhenInvalidQueueFileEventFails(t *testing.T) {
+	fr := testFileReceiver(t)
+	fr.eventEmitter = &failingEmitter{err: errors.New("event emitter failed")}
+
+	msg := receiveTestMessage(t, advQueueFileBody(t))
+	err := fr.processMessage(context.Background(), msg)
+	require.ErrorContains(t, err, "problem producing InvalidQueueFile")
+
+	require.False(t, messageAcked(msg), "message was acknowledged before the InvalidQueueFile event was sent")
+}
+
+func advQueueFileBody(t *testing.T) []byte {
+	t.Helper()
+
+	bs, err := compliance.Protect(nil, models.Event{
+		Event: models.QueueACHFile{
+			FileID:   base.ID(),
+			ShardKey: "testing",
+			File:     advFile(t),
+		},
+	})
+	require.NoError(t, err)
+	return bs
+}
+
 func TestProcessMessage_AutoCommitDoesNotAckTwice(t *testing.T) {
 	fr := testFileReceiver(t)
 	fr.cfg.Inbound.Kafka = &service.KafkaConfig{AutoCommit: true}
