@@ -550,6 +550,12 @@ func (fr *FileReceiver) cancelACHFile(ctx context.Context, cancel *models.Cancel
 		"shardKey":  log.String(cancel.ShardKey),
 	})
 
+	// Check the fileID before the cancellation is recorded.
+	if _, err := mergablePath(agg.shard.Name, cancel.FileID); err != nil {
+		fr.CancellationResponses <- failed
+		return logger.Error().LogErrorf("problem canceling file: %w", err).Err()
+	}
+
 	// Record the cancellation
 	err := fr.fileRepository.Cancel(ctx, cancel.FileID)
 	if err != nil {
