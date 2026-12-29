@@ -109,7 +109,7 @@ paths:
       responses:
         '200':
           description: |
-            The response is always `200` when ACHGateway handles the request. Read `successful` to see the result.
+            The response is `200` when ACHGateway accepts the request. Read `successful` to see the result.
             `successful` is `true` when a pending file was canceled, or when an earlier cancel request already recorded the cancellation of this file ID.
             `successful` is `false` when no pending file was found and no cancellation was recorded before, or when no result arrives within 10 seconds.
           content:
