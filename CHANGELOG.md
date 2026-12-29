@@ -5,6 +5,7 @@ Please refer to the [Github Releases](https://github.com/moov-io/achgateway/rele
 IMPROVEMENTS
 
 - pipeline: validate `fileID` paths in merging
+- incoming/web: reject file IDs that end in `.ach.ach`, because they use the queued file of another ID
 - build: create the vendor directory in the Docker image, so `docker build .` works on a clean checkout
 - pipeline: acknowledge rejected stream messages (missing or unknown event type, unreadable data, unhandled event type, CancelACHFile without fileID or shardKey) so shutdown does not log that a message was never acked
 - pipeline: never abort a cutoff early on a per-file flatten/upload error; remaining files still upload
