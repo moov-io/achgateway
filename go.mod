@@ -16,9 +16,9 @@ require (
 	github.com/jlaffaye/ftp v0.2.4
 	github.com/moby/moby/api v1.57.1
 	github.com/moov-io/ach v1.72.2
-	github.com/moov-io/base v0.69.3
+	github.com/moov-io/base v0.69.4
 	github.com/moov-io/cryptfs v0.14.0
-	github.com/moov-io/go-ftp v0.4.4
+	github.com/moov-io/go-ftp v0.4.5
 	github.com/moov-io/go-sftp v0.17.7
 	github.com/ory/dockertest/v4 v4.0.1
 	github.com/ory/mail/v3 v3.0.0
@@ -151,7 +151,7 @@ require (
 	github.com/hashicorp/vault/api v1.23.0 // indirect
 	github.com/jackc/pgpassfile v1.0.0 // indirect
 	github.com/jackc/pgservicefile v0.0.0-20240606120523-5a60cdf6a761 // indirect
-	github.com/jackc/pgx/v5 v5.13.0 // indirect
+	github.com/jackc/pgx/v5 v5.14.1 // indirect
 	github.com/jackc/puddle/v2 v2.2.4 // indirect
 	github.com/jcmturner/aescts/v2 v2.0.0 // indirect
 	github.com/jcmturner/dnsutils/v2 v2.0.0 // indirect
