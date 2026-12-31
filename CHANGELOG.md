@@ -1,3 +1,15 @@
+## v0.39.5 (Released 2026-12-31)
+
+IMPROVEMENTS
+
+- odfi: match `PathMatcher` patterns case-insensitively (#539)
+
+BUILD
+
+- Update `github.com/moov-io/ach` to v1.72.4 (#549)
+- Update `github.com/moov-io/base` to v0.69.4 and other Go dependencies (#545, #547)
+- Update documentation dependencies (#541, #543) and GitHub Actions workflows (#542)
+
 ## Future Releases
 
 Please refer to the [Github Releases](https://github.com/moov-io/achgateway/releases) page for future updates.
@@ -27,7 +39,6 @@ IMPROVEMENTS
 - odfi: treat missing local inbound/recon/return dirs as empty instead of failing cleanup/process
 - odfi: only create dest dirs when a real file is saved; skip directory-marker listings
 - odfi: fix always-true return/correction detectors so ExcludeReturns/ExcludeCorrections work
-- odfi: match `PathMatcher` case-insensitively, so uppercase values such as `RET_` match files
 - odfi: emit prenote events for matching batches and chunk large return files (100 batches)
 - odfi: skip empty inbound audit objects and wrap persist errors
 - schedule: log cutoff windows on shutdown
