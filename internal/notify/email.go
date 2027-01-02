@@ -207,5 +207,8 @@ func countEntries(file *ach.File) int {
 	for i := range file.Batches {
 		total += len(file.Batches[i].GetEntries())
 	}
+	for i := range file.IATBatches {
+		total += len(file.IATBatches[i].GetEntries())
+	}
 	return total
 }

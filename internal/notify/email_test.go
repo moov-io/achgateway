@@ -161,3 +161,45 @@ func TestEmail__marshalDefaultTemplate(t *testing.T) {
 		require.Contains(t, contents, `Total Entries: 1`, "Test: "+test.desc)
 	}
 }
+
+func TestMarshal__IATEntries(t *testing.T) {
+	file, err := ach.ReadFile(filepath.Join("..", "incoming", "odfi", "testdata", "iat-credit.ach"))
+	require.NoError(t, err)
+	require.Empty(t, file.Batches)
+	require.Len(t, file.IATBatches, 1)
+
+	msg := &Message{
+		Direction: Upload,
+		File:      file,
+		Filename:  "iat-credit.ach",
+		Hostname:  "ftp.bank.com:3294",
+	}
+
+	t.Run("email", func(t *testing.T) {
+		contents, err := marshalEmail(&service.Email{CompanyName: "Moov"}, msg, true)
+		require.NoError(t, err)
+		require.Contains(t, contents, "Credits: $1,000.00")
+		require.Contains(t, contents, "Batches: 1")
+		require.Contains(t, contents, "Total Entries: 1")
+	})
+
+	t.Run("slack", func(t *testing.T) {
+		contents := marshalSlackMessage(success, msg)
+		require.Contains(t, contents, "1 Entries | Debits: 0.00 | Credits: 1,000.00")
+	})
+
+	t.Run("kafka", func(t *testing.T) {
+		evt := marshalKafkaMessage(success, msg)
+		require.Equal(t, 1, evt.Entries)
+		require.Equal(t, "1,000.00", evt.CreditTotal)
+	})
+
+	t.Run("mixed with other batches", func(t *testing.T) {
+		mixed, err := ach.ReadFile(filepath.Join("..", "..", "testdata", "ppd-debit.ach"))
+		require.NoError(t, err)
+		require.Equal(t, 1, countEntries(mixed))
+
+		mixed.IATBatches = file.IATBatches
+		require.Equal(t, 2, countEntries(mixed))
+	})
+}
