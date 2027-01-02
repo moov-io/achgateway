@@ -83,7 +83,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/QueueACHFileResponse'
         '400':
-          description: Unable to read file, make sure the file is in either valid Nacha or moov-io/ach formatting.
+          description: Unable to read file, make sure the file is in either valid Nacha or moov-io/ach formatting. Also returned for a file ID that ends in `.ach.ach`.
         '500':
           description: Error publishing the file. Check logs for publishing errors.
     delete:
@@ -109,13 +109,15 @@ paths:
       responses:
         '200':
           description: |
-            The response is always `200` when ACHGateway handles the request. Read `successful` to see the result.
+            The response is `200` when ACHGateway accepts the request. Read `successful` to see the result.
             `successful` is `true` when a pending file was canceled, or when an earlier cancel request already recorded the cancellation of this file ID.
             `successful` is `false` when no pending file was found and no cancellation was recorded before, or when no result arrives within 10 seconds.
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/FileCancellationResponse'
+        '400':
+          description: The file ID ends in `.ach.ach`.
         '500':
           description: Error canceling the file. Check logs for publishing errors.
 

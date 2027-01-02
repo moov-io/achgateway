@@ -153,6 +153,16 @@ func (c *FilesController) AppendRoutes(router *mux.Router) *mux.Router {
 	return router
 }
 
+// trimFileID removes one ".ach" suffix from fileID. It returns false when the
+// result still ends in ".ach".
+//
+// The merging pipeline removes one ".ach" suffix as well, so "id.ach.ach" would
+// use the queued file of "id" and could replace or cancel it.
+func trimFileID(fileID string) (string, bool) {
+	fileID = strings.TrimSuffix(fileID, ".ach")
+	return fileID, !strings.HasSuffix(fileID, ".ach")
+}
+
 func (c *FilesController) CreateFileHandler(w http.ResponseWriter, r *http.Request) {
 	vars := mux.Vars(r)
 	shardKey, fileID := vars["shardKey"], vars["fileID"]
@@ -162,7 +172,11 @@ func (c *FilesController) CreateFileHandler(w http.ResponseWriter, r *http.Reque
 	}
 
 	// Match CancelFileHandler: clients often append .ach to the file ID.
-	fileID = strings.TrimSuffix(fileID, ".ach")
+	fileID, ok := trimFileID(fileID)
+	if !ok {
+		w.WriteHeader(http.StatusBadRequest)
+		return
+	}
 
 	ctx, span := telemetry.StartSpan(r.Context(), "create-file-handler", trace.WithAttributes(
 		attribute.String("achgateway.shardKey", shardKey),
@@ -280,7 +294,11 @@ func (c *FilesController) CancelFileHandler(w http.ResponseWriter, r *http.Reque
 	}
 
 	// Remove .ach suffix if the request added it
-	fileID = strings.TrimSuffix(fileID, ".ach")
+	fileID, ok := trimFileID(fileID)
+	if !ok {
+		w.WriteHeader(http.StatusBadRequest)
+		return
+	}
 
 	ctx, span := telemetry.StartSpan(r.Context(), "cancel-file-handler", trace.WithAttributes(
 		attribute.String("achgateway.shardKey", shardKey),

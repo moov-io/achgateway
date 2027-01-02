@@ -196,3 +196,30 @@ func TestCancelFileHandler(t *testing.T) {
 	require.Equal(t, "s2", response.ShardKey)
 	require.True(t, response.Successful)
 }
+
+func TestFileHandlers_RepeatedSuffix(t *testing.T) {
+	topic, sub := streamtest.InmemStream(t)
+
+	queueFileResponses := make(chan incoming.QueueACHFileResponse)
+	cancellationResponses := make(chan models.FileCancellationResponse)
+	controller := NewFilesController(log.NewTestLogger(), service.HTTPConfig{}, topic, queueFileResponses, cancellationResponses)
+	r := mux.NewRouter()
+	controller.AppendRoutes(r)
+
+	body, err := os.ReadFile(filepath.Join("..", "..", "..", "testdata", "ppd-debit.ach"))
+	require.NoError(t, err)
+
+	// "f1.ach.ach" would use the queued file of "f1"
+	for _, method := range []string{"POST", "DELETE"} {
+		req := httptest.NewRequest(method, "/shards/s1/files/f1.ach.ach", bytes.NewReader(body))
+		w := httptest.NewRecorder()
+		r.ServeHTTP(w, req)
+		require.Equal(t, http.StatusBadRequest, w.Code, method)
+	}
+
+	// Nothing was published
+	ctx, cancel := context.WithTimeout(context.Background(), 250*time.Millisecond)
+	defer cancel()
+	_, err = sub.Receive(ctx)
+	require.ErrorIs(t, err, context.DeadlineExceeded)
+}
